@@ -1,0 +1,217 @@
+import { ChannelType, PermissionFlagsBits as P } from "discord.js";
+import { mkdirSync, writeFileSync, rmSync } from "node:fs";
+import {
+  get,
+  set,
+  id,
+  check,
+  has,
+  can,
+  all,
+  config,
+  types,
+  management,
+  admins,
+  mods,
+  card,
+  btn,
+  row,
+  locked,
+  day,
+  log,
+  channel,
+} from "./core.js";
+const dir = process.env.NODE_TEST_CONTEXT ? "transcripts/tests" : "transcripts";
+mkdirSync(dir, { recursive: true });
+const teams = [
+  ["Support Team", ...admins],
+  mods,
+  ["Support Team", "Developer", "Lead Developer", ...admins],
+  mods,
+  management,
+  management,
+];
+const authorized = (m, t) =>
+  m.id === m.guild.ownerId ||
+  teams[types.indexOf(t.type)].some((n) => has(m, n));
+const file = (c) => dir + "/" + c + ".txt";
+const controls = () =>
+  row(
+    btn("claim", "Claim"),
+    btn("close", "Close", 4),
+    btn("reopen", "Reopen", 3),
+    btn("transcript", "Transcript"),
+  );
+async function history(c) {
+  let before;
+  const lines = [];
+  do {
+    const page = await c.messages.fetch({ limit: 100, before, cache: false });
+    for (const m of page.values())
+      lines.push(
+        m.createdAt.toISOString() +
+          " " +
+          m.author.tag +
+          " (" +
+          m.author.id +
+          "): " +
+          m.content +
+          " " +
+          m.attachments.map((a) => a.name).join(" ") +
+          " " +
+          m.embeds.map((e) => e.description).join(" "),
+      );
+    before = page.size === 100 ? page.last().id : undefined;
+  } while (before);
+  return Buffer.from(lines.reverse().join("\n"));
+}
+export async function openTicket(i, type) {
+  check(types.includes(type), "Choose a valid ticket category.");
+  const g = i.guild,
+    u = i.user.id;
+  return locked("open:" + u, async () => {
+    const active = all("ticket:").filter(
+      ([k, t]) => t.user === u && !t.closed && g.channels.cache.has(k),
+    );
+    check(
+      active.length < 3 && !active.some(([, t]) => t.type === type),
+      "You already have an open ticket in this category or reached the three-ticket limit.",
+    );
+    check(
+      Date.now() - get("lastTicket:" + u, 0) > 30000,
+      "Please wait 30 seconds between tickets.",
+    );
+    const num = set("counter", get("counter", 0) + 1),
+      team = teams[types.indexOf(type)],
+      name = "ticket-" + String(num).padStart(4, "0");
+    const allow = [
+      P.ViewChannel,
+      P.SendMessages,
+      P.ReadMessageHistory,
+      P.AttachFiles,
+      P.EmbedLinks,
+      P.UseApplicationCommands,
+    ];
+    const c = await g.channels.create({
+      name,
+      type: ChannelType.GuildText,
+      permissionOverwrites: [
+        { id: g.id, type: 0, deny: [P.ViewChannel] },
+        ...team.map((n) => ({ id: id(n), type: 0, allow })),
+        {
+          id: g.client.user.id,
+          type: 1,
+          allow: [...allow, P.ManageChannels],
+        },
+        { id: u, type: 1, allow },
+      ],
+    });
+    set("ticket:" + c.id, { type, user: u });
+    set("lastTicket:" + u, Date.now());
+    await c.send({
+      ...card(
+        type,
+        "Describe your issue here. Keep personal information private. Only the assigned department, server administrators and you have access.",
+        [controls()],
+      ),
+      content: "<@" + u + ">",
+    });
+    if (type !== "Staff Report")
+      await log(g, name + " opened • " + type, "ticket-logs");
+    return i.editReply("Your private ticket: <#" + c.id + ">");
+  });
+}
+export async function ticketAction(i, action, value) {
+  const c = i.channel,
+    k = "ticket:" + c.id;
+  return locked(k, async () => {
+    const t = get(k);
+    check(t, "Use this inside a ticket.");
+    const team = authorized(i.member, t),
+      own = i.user.id === t.user;
+    check(team || own);
+    if (action === "rate") {
+      check(
+        own && t.closed && !t.rating && [1, 2, 3, 4, 5].includes(+value),
+        "Only the creator can rate a closed ticket once.",
+      );
+      t.rating = +value;
+      set(k, t);
+      await c.send("Support rating: " + value + "/5");
+      return i.editReply("Thank you!");
+    }
+    if (action === "transcript") {
+      check(team);
+      const data = await history(c);
+      check(data.length < 10000000, "Transcript too large for Discord.");
+      return i.editReply({
+        files: [{ attachment: data, name: c.name + ".txt" }],
+      });
+    }
+    if (action === "claim") {
+      check(
+        team && !t.closed && !t.agent,
+        "Only staff can claim an open, unclaimed ticket.",
+      );
+      t.agent = i.user.id;
+      set(k, t);
+      await c.send("Claimed by <@" + t.agent + ">.");
+    }
+    if (action === "close") {
+      check(!t.closed, "Already closed.");
+      await c.permissionOverwrites.edit(
+        t.user,
+        { SendMessages: false },
+        { type: 1 },
+      );
+      t.closed = Date.now();
+      set(k, t);
+      await c.send(
+        card(
+          "Ticket closed",
+          "The creator can rate this ticket. Staff can reopen it. Automatic deletion after " +
+            config.retentionDays +
+            " days.",
+          [
+            row(...[1, 2, 3, 4, 5].map((n) => btn("rate:" + n, n + " ★"))),
+            controls(),
+          ],
+        ),
+      );
+      writeFileSync(file(c.id), await history(c));
+    }
+    if (action === "reopen") {
+      check(team && t.closed, "Only staff can reopen a closed ticket.");
+      await c.permissionOverwrites.edit(
+        t.user,
+        { SendMessages: true },
+        { type: 1 },
+      );
+      delete t.closed;
+      delete t.rating;
+      set(k, t);
+      rmSync(file(c.id), { force: true });
+      await c.send("Ticket reopened.");
+    }
+    if (t.type !== "Staff Report")
+      await log(
+        i.guild,
+        c.name + " • " + action + " by " + i.user.id,
+        "ticket-logs",
+      );
+    return i.editReply("Ticket updated.");
+  });
+}
+export async function cleanup(g) {
+  for (const [k, t] of all("ticket:"))
+    if (t.closed && Date.now() - t.closed >= config.retentionDays * day)
+      await locked("ticket:" + k, async () => {
+        rmSync(file(k), { force: true });
+        const c = await g.channels.fetch(k).catch((e) => {
+          if (e.code !== 10003) throw e;
+        });
+        if (c && c.guildId && c.guildId !== g.id) return;
+        if (c) await c.delete("Ticket retention period ended");
+        set("ticket:" + k, undefined);
+      }).catch((e) => console.error("Cleanup failed", e.code));
+}

@@ -1,0 +1,244 @@
+import { roleStyle } from "./style.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  Collection,
+  PermissionFlagsBits as P,
+  PermissionsBitField as Bits,
+  ApplicationCommandManager as A,
+} from "discord.js";
+import { entries, plan, setup, perms } from "./setup.js";
+import { set, get, id, roles, can, types, panels, day } from "./core.js";
+import { commands, payload } from "./commands.js";
+import { player, rank, collect, transfer, toggle } from "./players.js";
+import { cleanup, openTicket, ticketAction } from "./tickets.js";
+import { existsSync } from "node:fs";
+const cache = new Collection(),
+  g = {
+    id: "1",
+    ownerId: "2",
+    features: ["COMMUNITY"],
+    client: { user: { id: "3" } },
+    members: {
+      fetchMe: async () => ({ permissions: new Bits(P.Administrator) }),
+    },
+    roles: {
+      cache: new Collection(),
+      fetch: async () => {},
+      everyone: { permissions: new Bits(P.ViewChannel) },
+      setPositions: async () => {},
+      create: async (data) => {
+        let r = {
+          ...data,
+          id: String(100 + g.roles.cache.size),
+          editable: true,
+        };
+        g.roles.cache.set(r.id, r);
+        return r;
+      },
+    },
+    channels: {
+      cache,
+      fetch: async (k) => cache.get(k),
+      create: async (data) => {
+        const c = {
+          ...data,
+          id: String(1000 + cache.size),
+          isThread: () => false,
+          send: async () => ({ id: "msg" }),
+          messages: {
+            fetch: async (o) => (typeof o === "string" ? {} : new Collection()),
+          },
+          delete: async () => cache.delete(c.id),
+          overwrites: data.permissionOverwrites,
+          permissionOverwrites: { edit: async () => {} },
+        };
+        cache.set(c.id, c);
+        return c;
+      },
+    },
+  };
+const i = { guild: g, user: { id: "2" }, editReply: async (r) => r };
+test("82 unique commands survive Discord serialization", () => {
+  assert.equal(new Set(commands.map((c) => c.name)).size, 82);
+  for (const cmd of payload) {
+    const data = A.transformCommand(cmd);
+    assert.match(data.name, /^[a-z]{1,32}$/);
+    for (const opt of data.options) {
+      assert.ok(opt.type);
+      assert.ok(opt.description);
+      if (opt.choices) assert.ok(opt.choices.length <= 25);
+    }
+  }
+});
+test("preview is read-only and setup can resume without duplication", async () => {
+  assert.equal(roles.length, 40);
+  assert.equal(entries.length, 33);
+  await assert.rejects(setup({ ...i, user: { id: "8" } }));
+  const preview = await setup(i);
+  assert.equal(cache.size, 0);
+  const key = preview.components[0].components[0].custom_id.split(":")[2];
+  await assert.rejects(setup(i, "confirm", "invalid"));
+  await setup(i, "confirm", key);
+  assert.equal(cache.size, 33);
+  assert.equal(g.roles.cache.size, 40);
+  const p = await plan(g);
+  assert.equal(
+    p.errors.length + p.missing.length + p.newRooms.length + p.changes.length,
+    0,
+  );
+  for (const e of entries) {
+    const a = perms(g, e);
+    assert.equal(a[0].deny.includes(P.ViewChannel), e.i !== 0);
+    assert.equal(
+      a.some((x) => x.id === id("Verified")),
+      e.i !== 6,
+    );
+    for (const x of a) {
+      assert.ok(x.id);
+      Bits.resolve(x.allow || []);
+      Bits.resolve(x.deny || []);
+    }
+  }
+  for (const build of Object.values(panels))
+    assert.ok(build().embeds[0].description);
+});
+test("preview distinguishes public and private existing channels", async () => {
+  const c = {
+    id: "old",
+    name: "old",
+    isThread: () => false,
+    manageable: true,
+    permissionsFor: () => new Bits(P.Administrator),
+    permissionOverwrites: { cache: new Collection() },
+  };
+  cache.set("old", c);
+  assert.equal((await plan(g)).changes[0].keepOpen, true);
+  c.permissionOverwrites.cache.set(g.id, { deny: new Bits(P.ViewChannel) });
+  assert.equal((await plan(g)).changes.length, 0);
+  cache.delete("old");
+});
+test("ordinary members cannot administer or self-assign privileged roles", async () => {
+  const m = {
+    guild: g,
+    id: "8",
+    roles: { cache: new Map([[id("Verified"), {}]]) },
+  };
+  assert.ok(can(m, "member"));
+  assert.ok(!can(m, "admin"));
+  assert.ok(!can(m, "owner"));
+  const r = g.roles.cache.get(id("VIP"));
+  r.permissions = new Bits(P.Administrator);
+  await assert.rejects(toggle(m, "VIP", true), /unexpected permissions/);
+});
+test("levels and daily rewards, no negative transfers", () => {
+  assert.equal(rank(0), "Baby Gorilla");
+  assert.equal(rank(252450), "Supreme Kong");
+  const p = player("a"),
+    q = player("b");
+  collect(p, day);
+  assert.throws(() => collect(p, day + 100));
+  assert.throws(() => transfer(p, q, -1));
+  transfer(p, q, 50);
+  assert.equal(q.coins, 50);
+  assert.equal(p.coins, 50);
+});
+test("staff report stays private, can reopen, expires after 30 days", async () => {
+  const m = { id: "7", guild: g, roles: { cache: new Map() } },
+    user = { ...i, user: { id: m.id }, member: m };
+  await openTicket(user, "Staff Report");
+  const c = cache.last();
+  user.channel = c;
+  assert.ok(!c.overwrites.some((x) => x.id === id("Support Team")));
+  assert.ok(c.overwrites.some((x) => x.id === id("Management")));
+  await assert.rejects(openTicket(user, "Staff Report"));
+  await assert.rejects(ticketAction(user, "claim"));
+  await ticketAction(user, "close");
+  await ticketAction(user, "rate", 5);
+  await assert.rejects(ticketAction(user, "rate", 4));
+  await cleanup(g);
+  assert.ok(cache.has(c.id));
+  await ticketAction(
+    { ...i, member: { id: "2", guild: g }, channel: c },
+    "reopen",
+  );
+  await ticketAction(user, "close");
+  set("ticket:" + c.id, {
+    ...get("ticket:" + c.id),
+    closed: Date.now() - day * 30,
+  });
+  await cleanup(g);
+  assert.ok(!cache.has(c.id));
+  assert.equal(get("ticket:" + c.id), undefined);
+  assert.ok(!existsSync("transcripts/tests/" + c.id + ".txt"));
+});
+import { reset } from "./reset.js";
+import { ChannelType as T } from "discord.js";
+test("Stage grants moderation to event managers only among regular event participants", () => {
+  const stage = entries.find((e) => e.type === T.GuildStageVoice);
+  assert.equal(stage.label, "🎙️・KongRage Live");
+  assert.equal(new Set(entries.map((e) => e.label)).size, 33);
+  for (const e of entries)
+    for (const overwrite of perms(g, e))
+      assert.ok(!overwrite.allow?.includes(P.ManageRoles));
+  const a = perms(g, stage);
+  assert.ok(
+    a.find((x) => x.id === id("Event Manager")).allow.includes(P.MuteMembers),
+  );
+  assert.ok(
+    !a.find((x) => x.id === id("Verified")).allow.includes(P.ManageChannels),
+  );
+});
+test("full rebuild requires owner, current preview and button confirmation before deletion", async () => {
+  for (const c of cache.values()) c.manageable = true;
+  g.fetch = async () => g;
+  let moved = false;
+  g.edit = async (data) => {
+    assert.ok(cache.has(data.rulesChannel));
+    assert.equal(cache.size, 66);
+    moved = true;
+  };
+  for (const r of g.roles.cache.values())
+    r.delete = async () => {
+      assert.ok(moved);
+      g.roles.cache.delete(r.id);
+    };
+  const interaction = {
+    ...i,
+    channelId: cache.first().id,
+    isButton: () => true,
+  };
+  await assert.rejects(reset({ ...interaction, user: { id: "3" } }));
+  const preview = async () =>
+    (await reset(interaction)).components[0].components[0].custom_id.split(
+      ":",
+    )[2];
+  const first = await preview();
+  await assert.rejects(
+    reset({ ...interaction, channelId: "other" }, "execute", first),
+  );
+  assert.equal(cache.size, 33);
+  await reset(interaction, "cancel", first);
+  await assert.rejects(reset(interaction, "execute", first));
+  const stale = await preview();
+  cache.first().name = "changed";
+  await assert.rejects(reset(interaction, "execute", stale));
+  assert.equal(cache.size, 33);
+  const valid = await preview();
+  await reset(interaction, "execute", valid);
+  assert.ok(moved);
+  assert.equal(cache.size, 33);
+  assert.equal(g.roles.cache.size, 40);
+  assert.ok(cache.has(id("KongRage Live")));
+  await assert.rejects(reset(interaction, "execute", valid));
+});
+test("All 40 roles have unique emoji names and no permissions in their style", () => {
+  const labels = roles.map((n) => roleStyle(n).name);
+  assert.equal(new Set(labels).size, 40);
+  for (const n of roles) {
+    const s = roleStyle(n);
+    assert.ok(s.name.includes("〡"));
+    assert.ok(!("permissions" in s));
+    assert.equal(typeof s.colors.primaryColor, "number");
+  }
+});
