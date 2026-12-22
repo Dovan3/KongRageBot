@@ -19,6 +19,20 @@ export function set(k, v) {
 }
 export const all = (p) =>
   list.all(p + "*").map((r) => [r.k.slice(p.length), JSON.parse(r.v)]);
+export function saveMissingMappings(rows) {
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const [k, v] of rows) {
+      if (get(k) && get(k) !== v)
+        throw new Error("Existing mapping changed during recovery");
+      set(k, v);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
 export class PublicError extends Error {}
 export function check(ok, msg = "You do not have access to this action.") {
   if (!ok) throw new PublicError(msg);

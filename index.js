@@ -38,6 +38,7 @@ import {
 } from "./staff.js";
 import { openTicket, ticketAction, cleanup } from "./tickets.js";
 import { announceMember } from "./welcome.js";
+import { recoverMappings } from "./recovery.js";
 if (existsSync(".env")) process.loadEnvFile(".env");
 const { GUILD_ID, DISCORD_TOKEN } = process.env;
 if (!/^\d{17,20}$/.test(GUILD_ID) || !DISCORD_TOKEN) {
@@ -79,6 +80,7 @@ client.once(Events.ClientReady, async () => {
     const g = client.guilds.cache.get(GUILD_ID);
     check(g, "Invite the bot to your server and check GUILD_ID.");
     set("guild", g.id);
+    console.log(await recoverMappings(g));
     await g.commands.set(payload);
     console.log(
       config.name + " online • " + commands.length + " commands • " + g.name,

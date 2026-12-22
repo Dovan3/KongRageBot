@@ -54,3 +54,9 @@ SQLite speichert IDs, XP, virtuelle Bananen, Moderationsfälle, Bewerbungen und 
 
 Mit /level siehst du deine Gesamt-XP und den Fortschritt zum nächsten Level. Jede Mitgliedsnachricht zählt 5 XP ohne Wartezeit, auch in Tickets. Bot-, System- und Webhook-Nachrichten sowie erkannter Spam zählen nicht. Level 2 kostet 100 XP, Level 3 weitere 150 XP, Level 4 weitere 200 XP. Die Kosten steigen jeweils um 50 XP bis Level 100. Vorhandene XP bleiben erhalten. Level werden neu berechnet.
 "# KongRageBot" 
+
+## Hosting auf Wispbyte
+
+Verwende Node.js 24 oder neuer und `index.js` als Startdatei. Bewahre `DISCORD_TOKEN` und `GUILD_ID` in den privaten Einstellungen des Hosters oder in einer privaten `.env` auf. Betreibe nur eine Instanz. Halte `database/` und `transcripts/` bei Updates persistent und sichere sie separat. GitHub enthält keine Zugangsdaten oder Datenbank.
+
+Beim ersten Umzug von KongRage erkennt der Bot die ursprünglichen 40 Rollen und 33 Kanäle einschließlich Kategorien. Er überprüft die Zuordnung aller IDs gegen einen gespeicherten Prüfwert und sucht die sechs eigenen Panels. Bei einer Abweichung übernimmt er keine fremden Rollen. Schon gespeicherte Zuordnungen bleiben bestehen. Die Wiederherstellung erzeugt oder löscht keine Discord-Kanäle. Für XP, Bananen, Moderationsfälle und Tickets ist eine separate Sicherung erforderlich. Verwende zur Wiederherstellung niemals /resetserver.
