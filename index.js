@@ -93,7 +93,7 @@ client.once(Events.ClientReady, async () => {
       config.name + " online • " + commands.length + " commands • " + g.name,
     );
     await cleanup(g);
-    setInterval(() => cleanup(g).catch(fail), 3600000).unref();
+    setInterval(() => cleanup(g).catch(fail), 60_000).unref();
   } catch (e) {
     fail(e);
     client.destroy();

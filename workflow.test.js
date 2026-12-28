@@ -174,3 +174,42 @@ test("updates the existing ticket dropdown only once", async () => {
   assert.equal(edits, 1);
   assert.equal(menu.options.at(-1).value, "Staff Application");
 });
+test("an existing seven-option menu receives the new 24-hour notice once", async () => {
+  const { upgradeTicketMenu } = await import("./tickets.js");
+  const { panels } = await import("./core.js");
+  const panel = panels["create-ticket"]();
+  const menu = {
+    customId: "ticket",
+    options: panel.components[0].components[0].options,
+  };
+  let edits = 0;
+  const message = {
+    author: { id: "bot" },
+    components: [{ components: [menu] }],
+    embeds: [
+      {
+        title: panel.embeds[0].title,
+        description: "Closed tickets are retained for 30 days.",
+      },
+    ],
+    edit: async (patch) => {
+      edits++;
+      assert.equal(patch.components, undefined);
+      message.embeds = patch.embeds;
+    },
+  };
+  set("id:create-ticket", "support");
+  set("panel:create-ticket", "panel");
+  const guild = {
+    client: { user: { id: "bot" } },
+    channels: {
+      cache: new Map([
+        ["support", { messages: { fetch: async () => message } }],
+      ]),
+    },
+  };
+  await upgradeTicketMenu(guild);
+  await upgradeTicketMenu(guild);
+  assert.equal(edits, 1);
+  assert.match(message.embeds[0].description, /24 hours/);
+});

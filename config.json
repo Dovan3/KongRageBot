@@ -1,7 +1,7 @@
 {
   "name": "KongRage",
   "color": 13637150,
-  "retentionDays": 30,
+  "retentionHours": 24,
   "xpPerMessage": 5,
   "spamMessages": 6,
   "spamSeconds": 5

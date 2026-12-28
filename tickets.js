@@ -20,11 +20,13 @@ import {
   btn,
   row,
   locked,
-  day,
   log,
   channel,
 } from "./core.js";
 const dir = process.env.NODE_TEST_CONTEXT ? "transcripts/tests" : "transcripts";
+if (!Number.isSafeInteger(config.retentionHours) || config.retentionHours < 1)
+  throw new Error("retentionHours must be a positive whole number.");
+const expiresAt = (closed) => closed + config.retentionHours * 3_600_000;
 mkdirSync(dir, { recursive: true });
 const teams = [
   ["Support Team", ...admins],
@@ -41,19 +43,24 @@ export async function upgradeTicketMenu(g) {
   const message = await c.messages.fetch(messageId);
   if (message.author.id !== g.client.user.id) return;
   const menu = message.components[0]?.components[0];
+  if (menu?.customId !== "ticket" || !menu.options) return;
+  const expected = panels["create-ticket"]();
+  const patch = {};
   if (
-    menu?.customId !== "ticket" ||
-    !menu.options ||
-    menu.options.some((o) => o.value === applicationType)
+    menu.options.length === types.length &&
+    menu.options.every((o) => types.includes(o.value))
   )
-    return;
+    patch.components = expected.components;
+  const embed = message.embeds?.[0];
   if (
-    menu.options.length !== types.length ||
-    !menu.options.every((o) => types.includes(o.value))
+    embed?.title === expected.embeds[0].title &&
+    embed.description !== expected.embeds[0].description
   )
-    return;
-  await message.edit({ components: panels["create-ticket"]().components });
-  console.log("Staff Application added to the ticket menu.");
+    patch.embeds = expected.embeds;
+  if (Object.keys(patch).length) {
+    await message.edit(patch);
+    console.log("Ticket panel updated.");
+  }
 }
 const teamFor = (type) =>
   type === applicationType ? groups.apply : teams[types.indexOf(type)];
@@ -220,9 +227,11 @@ export async function ticketAction(i, action, value) {
       await c.send(
         card(
           "Ticket closed",
-          "The creator can rate this ticket. Staff can reopen it. Automatic deletion after " +
-            config.retentionDays +
-            " days.",
+          "The creator can rate this ticket. Staff can reopen it. This channel and its saved transcript will be deleted after " +
+            config.retentionHours +
+            " hours (<t:" +
+            Math.ceil(expiresAt(t.closed) / 1000) +
+            ":R>).",
           [
             row(...[1, 2, 3, 4, 5].map((n) => btn("rate:" + n, n + " ★"))),
             controls(),
@@ -253,16 +262,18 @@ export async function ticketAction(i, action, value) {
     return i.editReply("Ticket updated.");
   });
 }
-export async function cleanup(g) {
+export async function cleanup(g, now = Date.now()) {
   for (const [k, t] of all("ticket:"))
-    if (t.closed && Date.now() - t.closed >= config.retentionDays * day)
+    if (t.closed && now >= expiresAt(t.closed))
       await locked("ticket:" + k, async () => {
-        rmSync(file(k), { force: true });
+        // A ticket can be reopened while an earlier channel is being deleted.
+        if (get("ticket:" + k)?.closed !== t.closed) return;
         const c = await g.channels.fetch(k).catch((e) => {
           if (e.code !== 10003) throw e;
         });
         if (c && c.guildId && c.guildId !== g.id) return;
         if (c) await c.delete("Ticket retention period ended");
+        rmSync(file(k), { force: true });
         set("ticket:" + k, undefined);
       }).catch((e) => console.error("Cleanup failed", e.code));
 }

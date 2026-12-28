@@ -143,7 +143,7 @@ test("levels and daily rewards, no negative transfers", () => {
   assert.equal(q.coins, 50);
   assert.equal(p.coins, 50);
 });
-test("staff report stays private, can reopen, expires after 30 days", async () => {
+test("closed tickets expire at 24 hours and reopening cancels deletion", async () => {
   const m = { id: "7", guild: g, roles: { cache: new Map() } },
     user = { ...i, user: { id: m.id }, member: m };
   await openTicket(user, "Staff Report");
@@ -156,18 +156,18 @@ test("staff report stays private, can reopen, expires after 30 days", async () =
   await ticketAction(user, "close");
   await ticketAction(user, "rate", 5);
   await assert.rejects(ticketAction(user, "rate", 4));
-  await cleanup(g);
+  const firstClose = get("ticket:" + c.id).closed;
+  await cleanup(g, firstClose + day - 1);
   assert.ok(cache.has(c.id));
+  assert.ok(existsSync("transcripts/tests/" + c.id + ".txt"));
   await ticketAction(
     { ...i, member: { id: "2", guild: g }, channel: c },
     "reopen",
   );
+  await cleanup(g, firstClose + day);
+  assert.ok(cache.has(c.id));
   await ticketAction(user, "close");
-  set("ticket:" + c.id, {
-    ...get("ticket:" + c.id),
-    closed: Date.now() - day * 30,
-  });
-  await cleanup(g);
+  await cleanup(g, get("ticket:" + c.id).closed + day);
   assert.ok(!cache.has(c.id));
   assert.equal(get("ticket:" + c.id), undefined);
   assert.ok(!existsSync("transcripts/tests/" + c.id + ".txt"));

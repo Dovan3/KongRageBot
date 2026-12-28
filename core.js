@@ -143,8 +143,8 @@ export const panels = {
     card(
       "🎫  SUPPORT  /  Private tickets",
       "Select a category for a private ticket. Ban appeals are for game bans. Staff reports go to management. Server owners and Discord administrators can access private channels. Closed tickets are retained for " +
-        config.retentionDays +
-        " days.",
+        config.retentionHours +
+        " hours, then the channel and saved transcript are deleted.",
       [menu("ticket", [...types, applicationType], "Select a category")],
     ),
   applications: () =>
