@@ -6,7 +6,7 @@ import {
   id,
   check,
   has,
-  can,
+  moderatorRoles,
   all,
   config,
   types,
@@ -62,8 +62,67 @@ export async function upgradeTicketMenu(g) {
     console.log("Ticket panel updated.");
   }
 }
-const teamFor = (type) =>
-  type === applicationType ? groups.apply : teams[types.indexOf(type)];
+export function teamFor(type) {
+  const department =
+    type === applicationType ? groups.apply : teams[types.indexOf(type)];
+  if (!department || type === "Staff Report") return department;
+  return [...new Set([...department, ...moderatorRoles])];
+}
+const ticketAccess = {
+  ViewChannel: true,
+  SendMessages: true,
+  ReadMessageHistory: true,
+  AttachFiles: true,
+  EmbedLinks: true,
+  UseApplicationCommands: true,
+};
+const allow = Object.keys(ticketAccess).map((name) => P[name]);
+
+export async function syncModeratorAccess(g) {
+  let updated = 0,
+    failed = 0,
+    checked = 0;
+  for (const [channelId, ticket] of all("ticket:")) {
+    if (!teamFor(ticket.type)?.includes("Moderator")) continue;
+    const room = g.channels.cache.get(channelId);
+    if (!room || room.type !== ChannelType.GuildText) continue;
+    checked++;
+    for (const key of moderatorRoles) {
+      const roleId = id(key);
+      if (!roleId || roleId === g.id || !g.roles.cache.has(roleId)) {
+        failed++;
+        continue;
+      }
+      const existing = room.permissionOverwrites.cache.get(roleId);
+      if (existing?.allow.has(allow, false)) continue;
+      try {
+        await room.permissionOverwrites.edit(roleId, ticketAccess, {
+          type: 0,
+          reason: "KongRage moderator ticket access",
+        });
+        updated++;
+      } catch (error) {
+        failed++;
+        console.error(
+          "Could not sync moderator access",
+          channelId,
+          key,
+          error.code,
+        );
+      }
+    }
+  }
+  console.log(
+    "Moderator ticket access:",
+    checked,
+    "channels checked,",
+    updated,
+    "role updates,",
+    failed,
+    "failures.",
+  );
+  return { checked, updated, failed };
+}
 const authorized = (m, t) =>
   m.id === m.guild.ownerId || teamFor(t.type)?.some((n) => has(m, n));
 const file = (c) => dir + "/" + c + ".txt";
@@ -130,14 +189,6 @@ export async function createTicket(i, type, applicationAnswer) {
       team.every((n) => id(n)),
       "Ticket roles are missing. Ask the server owner to check /audit.",
     );
-    const allow = [
-      P.ViewChannel,
-      P.SendMessages,
-      P.ReadMessageHistory,
-      P.AttachFiles,
-      P.EmbedLinks,
-      P.UseApplicationCommands,
-    ];
     const c = await g.channels.create({
       name,
       type: ChannelType.GuildText,
@@ -159,8 +210,11 @@ export async function createTicket(i, type, applicationAnswer) {
           applying
             ? "**How would you help?**\n" +
                 applicationAnswer +
-                "\n\nThe recruitment team will review your application here. Keep personal information private."
-            : "Describe your issue here. Keep personal information private. Only the assigned department, server administrators and you have access.",
+                "\n\nRecruitment staff, moderators and administrators can access this application. Keep personal information private."
+            : "Describe your issue here. Keep personal information private. " +
+                (type === "Staff Report"
+                  ? "Management and server administrators can access this report."
+                  : "Moderators, administrators and the assigned support team can access this ticket."),
           [controls()],
         ),
         content: "<@" + u + ">",

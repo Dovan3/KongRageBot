@@ -41,6 +41,7 @@ import {
   ticketAction,
   cleanup,
   upgradeTicketMenu,
+  syncModeratorAccess,
 } from "./tickets.js";
 import { announceMember } from "./welcome.js";
 import { applicationType } from "./core.js";
@@ -93,6 +94,7 @@ client.once(Events.ClientReady, async () => {
       config.name + " online • " + commands.length + " commands • " + g.name,
     );
     await cleanup(g);
+    await syncModeratorAccess(g).catch(fail);
     setInterval(() => cleanup(g).catch(fail), 60_000).unref();
   } catch (e) {
     fail(e);

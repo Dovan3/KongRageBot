@@ -30,7 +30,7 @@ const msgs = [],
 test("staff applications create exactly one private ticket with reviewer controls", async () => {
   g.id = "guild";
   g.client = { user: { id: "bot" } };
-  for (const name of groups.apply) set("id:" + name, name);
+  for (const name of [...groups.apply, ...groups.mod]) set("id:" + name, name);
   const posts = [];
   let created = 0;
   g.channels.create = async (data) => {
@@ -212,4 +212,86 @@ test("an existing seven-option menu receives the new 24-hour notice once", async
   await upgradeTicketMenu(guild);
   assert.equal(edits, 1);
   assert.match(message.embeds[0].description, /24 hours/);
+});
+test("four moderator roles can handle all tickets except staff reports without recruitment authority", async () => {
+  const { moderatorRoles, types, applicationType, management } = await import(
+    "./core.js"
+  );
+  const { teamFor, syncModeratorAccess } = await import("./tickets.js");
+  assert.equal(moderatorRoles.length, 4);
+  const guild = {
+    id: "guild",
+    ownerId: "owner",
+    roles: { cache: new Map() },
+    channels: { cache: new Map() },
+  };
+  for (const name of moderatorRoles) {
+    set("id:" + name, name);
+    guild.roles.cache.set(name, true);
+    assert.equal(
+      can(
+        { guild, id: "mod", roles: { cache: new Map([[name, true]]) } },
+        "apply",
+      ),
+      false,
+    );
+  }
+  for (const type of [...types, applicationType]) {
+    const cache = new Map();
+    const channel = {
+      id: "test-" + type,
+      type: 0,
+      send: async () => {},
+      permissionOverwrites: {
+        cache,
+        edit: async (role, access) => {
+          assert.ok(moderatorRoles.includes(role));
+          assert.equal(type === "Staff Report", false);
+          assert.ok(
+            access.ViewChannel &&
+              access.SendMessages &&
+              access.ReadMessageHistory,
+          );
+          cache.set(role, {
+            allow: new Bits(Object.keys(access).map((k) => P[k])),
+          });
+        },
+      },
+    };
+    guild.channels.cache.set(channel.id, channel);
+    const key = "ticket:" + channel.id;
+    const team = teamFor(type);
+    assert.equal(team.length, new Set(team).size);
+    for (const role of moderatorRoles) {
+      set(key, { type, user: "applicant" });
+      const mod = {
+        guild,
+        user: { id: "reviewer" },
+        member: {
+          id: "reviewer",
+          guild,
+          roles: { cache: new Map([[role, true]]) },
+        },
+        channel,
+        editReply: async (s) => s,
+      };
+      if (type === "Staff Report") {
+        assert.deepEqual(team, management);
+        await assert.rejects(ticketAction(mod, "claim"));
+      } else {
+        assert.ok(team.includes(role));
+        await ticketAction(mod, "claim");
+      }
+    }
+  }
+  assert.deepEqual(await syncModeratorAccess(guild), {
+    checked: 6,
+    updated: 24,
+    failed: 0,
+  });
+  assert.deepEqual(await syncModeratorAccess(guild), {
+    checked: 6,
+    updated: 0,
+    failed: 0,
+  });
 });

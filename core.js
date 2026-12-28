@@ -59,7 +59,8 @@ export const levels = [1, 5, 10, 20, 30, 40, 50, 75, 100],
   self = roles.slice(31, 37);
 export const management = [roles[0], roles[1], roles[4]],
   admins = [...management, ...roles.slice(5, 7)],
-  mods = [...admins, ...roles.slice(7, 11)],
+  moderatorRoles = roles.slice(7, 11),
+  mods = [...admins, ...moderatorRoles],
   staff = roles.slice(0, 14);
 export const groups = {
   owner: [],
@@ -142,7 +143,7 @@ export const panels = {
   "create-ticket": () =>
     card(
       "🎫  SUPPORT  /  Private tickets",
-      "Select a category for a private ticket. Ban appeals are for game bans. Staff reports go to management. Server owners and Discord administrators can access private channels. Closed tickets are retained for " +
+      "Select a category for a private ticket. Ban appeals are for game bans. Moderators can access all tickets including staff applications, except Staff Reports. Staff Reports go to management. Server owners and Discord administrators can access private channels. Closed tickets are retained for " +
         config.retentionHours +
         " hours, then the channel and saved transcript are deleted.",
       [menu("ticket", [...types, applicationType], "Select a category")],
