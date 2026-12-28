@@ -38,6 +38,7 @@ import {
 } from "./staff.js";
 import { openTicket, ticketAction, cleanup } from "./tickets.js";
 import { announceMember } from "./welcome.js";
+import { applicationType } from "./tickets.js";
 import { recoverMappings } from "./recovery.js";
 if (existsSync(".env")) process.loadEnvFile(".env");
 const { GUILD_ID, DISCORD_TOKEN } = process.env;
@@ -196,8 +197,12 @@ async function handle(i) {
     "Server rebuild in progress. Try again later.",
   );
 
-  if (n === "apply") {
+  if (n === "apply" || (n === "ticket" && o.category === applicationType)) {
     check(can(i.member, "member"));
+    if (get("app:" + i.user.id)?.status === "Pending") {
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      return i.editReply(await application(i, "application", {}));
+    }
     return applicationModal(i);
   }
   await i.deferReply({ flags: MessageFlags.Ephemeral });

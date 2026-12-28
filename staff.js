@@ -164,6 +164,7 @@ export async function admin(i, n, o, target) {
   await log(g, n + " by " + i.user.id + " • " + target.id);
   return "Done.";
 }
+import { applicationType, createTicket } from "./tickets.js";
 export function applicationModal(i) {
   return i.showModal({
     custom_id: "submit",
@@ -191,22 +192,42 @@ export async function application(i, n, o) {
     key = "app:" + u;
   return locked(key, async () => {
     const current = get(key);
-    if (n === "submit") {
-      check(
-        current?.status !== "Pending",
-        "An application is already pending.",
-      );
-      set(key, {
-        status: "Pending",
-        answer: i.fields.getTextInputValue("answer"),
-      });
-      return "Application submitted.";
+    if (
+      n === "submit" ||
+      (n === "application" && current?.status === "Pending")
+    ) {
+      const pending = current?.status === "Pending";
+      if (
+        pending &&
+        current.ticketId &&
+        i.guild.channels.cache.has(current.ticketId)
+      )
+        return "Pending • Your application ticket: <#" + current.ticketId + ">";
+      if (pending && current.ticketId)
+        return "Pending • Your ticket was removed. Contact the recruitment team.";
+      const answer = pending
+        ? current.answer
+        : i.fields.getTextInputValue("answer");
+      const ticket = await createTicket(i, applicationType, answer);
+      set(key, { status: "Pending", answer, ticketId: ticket.id });
+      return "Pending • Your private application ticket: <#" + ticket.id + ">";
     }
     if (n === "application") return current?.status || "No application yet.";
     if (n === "applications") {
       const data = all("app:")
         .filter(([, a]) => a.status === "Pending")
-        .map(([k, a]) => k + "\n" + a.answer)
+        .map(
+          ([k, a]) =>
+            k +
+            (a.ticketId
+              ? " • https://discord.com/channels/" +
+                i.guild.id +
+                "/" +
+                a.ticketId
+              : "") +
+            "\n" +
+            a.answer,
+        )
         .join("\n\n");
       return data
         ? {
@@ -222,6 +243,19 @@ export async function application(i, n, o) {
     );
     const status = n === "accept" ? "Accepted" : "Declined";
     set(key, { status });
+    if (current.ticketId) {
+      const ticket = get("ticket:" + current.ticketId);
+      const room = i.guild.channels.cache.get(current.ticketId);
+      if (
+        room &&
+        ticket?.type === applicationType &&
+        ticket.user === u &&
+        !ticket.closed
+      )
+        await room
+          .send("Application status: **" + status + "**")
+          .catch(() => {});
+    }
     await i.client.users
       .send(u, "Your staff application for " + i.guild.name + ": " + status)
       .catch(() => {});

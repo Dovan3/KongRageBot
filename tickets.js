@@ -10,6 +10,7 @@ import {
   all,
   config,
   types,
+  groups,
   management,
   admins,
   mods,
@@ -31,9 +32,11 @@ const teams = [
   management,
   management,
 ];
+export const applicationType = "Staff Application";
+const teamFor = (type) =>
+  type === applicationType ? groups.apply : teams[types.indexOf(type)];
 const authorized = (m, t) =>
-  m.id === m.guild.ownerId ||
-  teams[types.indexOf(t.type)].some((n) => has(m, n));
+  m.id === m.guild.ownerId || teamFor(t.type)?.some((n) => has(m, n));
 const file = (c) => dir + "/" + c + ".txt";
 const controls = () =>
   row(
@@ -67,6 +70,15 @@ async function history(c) {
 }
 export async function openTicket(i, type) {
   check(types.includes(type), "Choose a valid ticket category.");
+  const c = await createTicket(i, type);
+  return i.editReply("Your private ticket: <#" + c.id + ">");
+}
+export async function createTicket(i, type, applicationAnswer) {
+  const applying = type === applicationType;
+  check(
+    !applying || applicationAnswer?.trim(),
+    "An application answer is required.",
+  );
   const g = i.guild,
     u = i.user.id;
   return locked("open:" + u, async () => {
@@ -82,8 +94,13 @@ export async function openTicket(i, type) {
       "Please wait 30 seconds between tickets.",
     );
     const num = set("counter", get("counter", 0) + 1),
-      team = teams[types.indexOf(type)],
-      name = "ticket-" + String(num).padStart(4, "0");
+      team = teamFor(type),
+      name =
+        (applying ? "application-" : "ticket-") + String(num).padStart(4, "0");
+    check(
+      team.every((n) => id(n)),
+      "Ticket roles are missing. Ask the server owner to check /audit.",
+    );
     const allow = [
       P.ViewChannel,
       P.SendMessages,
@@ -106,19 +123,31 @@ export async function openTicket(i, type) {
         { id: u, type: 1, allow },
       ],
     });
+    try {
+      await c.send({
+        ...card(
+          type,
+          applying
+            ? "**How would you help?**\n" +
+                applicationAnswer +
+                "\n\nThe recruitment team will review your application here. Keep personal information private."
+            : "Describe your issue here. Keep personal information private. Only the assigned department, server administrators and you have access.",
+          [controls()],
+        ),
+        content: "<@" + u + ">",
+        allowedMentions: { parse: [] },
+      });
+    } catch (error) {
+      await c
+        .delete("Could not initialize new ticket")
+        .catch(() => console.error("Incomplete ticket", c.id));
+      throw error;
+    }
     set("ticket:" + c.id, { type, user: u });
     set("lastTicket:" + u, Date.now());
-    await c.send({
-      ...card(
-        type,
-        "Describe your issue here. Keep personal information private. Only the assigned department, server administrators and you have access.",
-        [controls()],
-      ),
-      content: "<@" + u + ">",
-    });
-    if (type !== "Staff Report")
+    if (type !== "Staff Report" && !applying)
       await log(g, name + " opened • " + type, "ticket-logs");
-    return i.editReply("Your private ticket: <#" + c.id + ">");
+    return c;
   });
 }
 export async function ticketAction(i, action, value) {
@@ -193,7 +222,7 @@ export async function ticketAction(i, action, value) {
       rmSync(file(c.id), { force: true });
       await c.send("Ticket reopened.");
     }
-    if (t.type !== "Staff Report")
+    if (t.type !== "Staff Report" && t.type !== applicationType)
       await log(
         i.guild,
         c.name + " • " + action + " by " + i.user.id,

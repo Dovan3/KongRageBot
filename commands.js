@@ -111,7 +111,7 @@ export const shop = {
   VIP: 1500,
 };
 const choices = {
-  category: types,
+  category: [...types, "Staff Application"],
   mode: ["on", "off"],
   item: Object.keys(shop),
   badge: [

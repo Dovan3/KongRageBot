@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { application, moderation, events } from "./staff.js";
-import { get, set, can, roles } from "./core.js";
+import { get, set, can, roles, groups } from "./core.js";
+import { ticketAction } from "./tickets.js";
 import { players } from "./players.js";
 import { plan } from "./setup.js";
 import {
@@ -26,12 +27,74 @@ const msgs = [],
     },
     client: { users: { send: async () => {} } },
   };
-test("application decisions are private and do not auto-promote", async () => {
-  await application(i, "submit", {});
-  await assert.rejects(application(i, "submit", {}));
+test("staff applications create exactly one private ticket with reviewer controls", async () => {
+  g.id = "guild";
+  g.client = { user: { id: "bot" } };
+  for (const name of groups.apply) set("id:" + name, name);
+  const posts = [];
+  let created = 0;
+  g.channels.create = async (data) => {
+    const room = {
+      ...data,
+      id: "private" + ++created,
+      send: async (m) => posts.push(m),
+    };
+    g.channels.cache.set(room.id, room);
+    return room;
+  };
+  assert.match(await application(i, "submit", {}), /<#private1>/);
+  assert.match(await application(i, "submit", {}), /<#private1>/);
+  assert.equal(created, 1);
+  const room = g.channels.cache.get("private1");
+  assert.ok(room.permissionOverwrites[0].deny.includes(P.ViewChannel));
+  assert.ok(room.permissionOverwrites.some((x) => x.id === u));
+  assert.ok(
+    room.permissionOverwrites.some((x) => x.id === "Application Manager"),
+  );
+  assert.ok(!room.permissionOverwrites.some((x) => x.id === "Support Team"));
+  assert.match(posts[0].embeds[0].description, /bug reports/);
+  const reviewer = {
+    ...i,
+    user: { id: "reviewer" },
+    member: { id: "reviewer", guild: g, roles: { cache: new Map() } },
+    channel: room,
+    editReply: async (s) => s,
+  };
+  await assert.rejects(ticketAction(reviewer, "claim"));
+  reviewer.member.roles.cache.set("Application Manager", true);
+  await ticketAction(reviewer, "claim");
   await application(i, "accept", { userid: u });
   assert.equal(await application(i, "application", {}), "Accepted");
   assert.equal(get("app:" + u).answer, undefined);
+  assert.match(posts.at(-1), /Accepted/);
+});
+test("legacy pending applications get a ticket and failures remain retryable", async () => {
+  const user = { ...i, user: { id: "legacy" } };
+  set("app:legacy", {
+    status: "Pending",
+    answer: "Previously submitted answer",
+  });
+  const guild = {
+    ...g,
+    channels: {
+      cache: new Map(),
+      create: async () => {
+        throw Error("No access");
+      },
+    },
+  };
+  await assert.rejects(
+    application({ ...user, guild }, "application", {}),
+    /No access/,
+  );
+  assert.equal(get("app:legacy").ticketId, undefined);
+  await assert.rejects(
+    application({ ...user, guild, user: { id: "new" } }, "submit", {}),
+    /No access/,
+  );
+  assert.equal(get("app:new"), undefined);
+  assert.match(await application(user, "application", {}), /<#private2>/);
+  assert.equal(get("app:legacy").answer, "Previously submitted answer");
 });
 test("event membership is unique and cancel removes event", async () => {
   set("id:announcements", "room");
