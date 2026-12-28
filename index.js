@@ -36,9 +36,14 @@ import {
   application,
   events,
 } from "./staff.js";
-import { openTicket, ticketAction, cleanup } from "./tickets.js";
+import {
+  openTicket,
+  ticketAction,
+  cleanup,
+  upgradeTicketMenu,
+} from "./tickets.js";
 import { announceMember } from "./welcome.js";
-import { applicationType } from "./tickets.js";
+import { applicationType } from "./core.js";
 import { recoverMappings } from "./recovery.js";
 if (existsSync(".env")) process.loadEnvFile(".env");
 const { GUILD_ID, DISCORD_TOKEN } = process.env;
@@ -83,6 +88,7 @@ client.once(Events.ClientReady, async () => {
     set("guild", g.id);
     console.log(await recoverMappings(g));
     await g.commands.set(payload);
+    await upgradeTicketMenu(g).catch(fail);
     console.log(
       config.name + " online • " + commands.length + " commands • " + g.name,
     );
@@ -197,7 +203,10 @@ async function handle(i) {
     "Server rebuild in progress. Try again later.",
   );
 
-  if (n === "apply" || (n === "ticket" && o.category === applicationType)) {
+  if (
+    n === "apply" ||
+    (n === "ticket" && (o.category ?? i.values?.[0]) === applicationType)
+  ) {
     check(can(i.member, "member"));
     if (get("app:" + i.user.id)?.status === "Pending") {
       await i.deferReply({ flags: MessageFlags.Ephemeral });

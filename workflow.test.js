@@ -150,3 +150,27 @@ test("missing Community and existing names block setup", async () => {
   assert.ok(p.errors.some((e) => e.includes("Community")));
   assert.ok(p.errors.some((e) => e.includes("conflict")));
 });
+test("updates the existing ticket dropdown only once", async () => {
+  const { upgradeTicketMenu } = await import("./tickets.js");
+  const { types } = await import("./core.js");
+  const menu = {
+    customId: "ticket",
+    options: types.map((value) => ({ value })),
+  };
+  let edits = 0;
+  const message = {
+    author: g.client.user,
+    components: [{ components: [menu] }],
+    edit: async (data) => {
+      edits++;
+      menu.options = data.components[0].components[0].options;
+    },
+  };
+  set("id:create-ticket", "support");
+  set("panel:create-ticket", "panel");
+  g.channels.cache.set("support", { messages: { fetch: async () => message } });
+  await upgradeTicketMenu(g);
+  await upgradeTicketMenu(g);
+  assert.equal(edits, 1);
+  assert.equal(menu.options.at(-1).value, "Staff Application");
+});

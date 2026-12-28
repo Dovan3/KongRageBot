@@ -164,7 +164,8 @@ export async function admin(i, n, o, target) {
   await log(g, n + " by " + i.user.id + " • " + target.id);
   return "Done.";
 }
-import { applicationType, createTicket } from "./tickets.js";
+import { applicationType } from "./core.js";
+import { createTicket } from "./tickets.js";
 export function applicationModal(i) {
   return i.showModal({
     custom_id: "submit",

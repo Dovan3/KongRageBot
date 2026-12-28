@@ -94,11 +94,12 @@ export const row = (...components) => ({ type: 1, components }),
         value: label,
         emoji: {
           name: (custom_id === "ticket"
-            ? ["📩", "🚨", "🐛", "⚖️", "🤝", "🔒"]
+            ? ["📩", "🚨", "🐛", "⚖️", "🤝", "🔒", "📋"]
             : ["🇪🇺", "🌎", "🌏", "📢", "🎉", "🔔"])[j],
         },
       })),
     });
+export const applicationType = "Staff Application";
 export const types = [
   "General Support",
   "Player Report",
@@ -144,7 +145,7 @@ export const panels = {
       "Select a category for a private ticket. Ban appeals are for game bans. Staff reports go to management. Server owners and Discord administrators can access private channels. Closed tickets are retained for " +
         config.retentionDays +
         " days.",
-      [menu("ticket", types, "Select a category")],
+      [menu("ticket", [...types, applicationType], "Select a category")],
     ),
   applications: () =>
     card(

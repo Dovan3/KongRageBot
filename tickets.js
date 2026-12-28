@@ -10,6 +10,8 @@ import {
   all,
   config,
   types,
+  applicationType,
+  panels,
   groups,
   management,
   admins,
@@ -32,7 +34,27 @@ const teams = [
   management,
   management,
 ];
-export const applicationType = "Staff Application";
+export async function upgradeTicketMenu(g) {
+  const c = channel(g, "create-ticket"),
+    messageId = get("panel:create-ticket");
+  if (!c || !messageId) return;
+  const message = await c.messages.fetch(messageId);
+  if (message.author.id !== g.client.user.id) return;
+  const menu = message.components[0]?.components[0];
+  if (
+    menu?.customId !== "ticket" ||
+    !menu.options ||
+    menu.options.some((o) => o.value === applicationType)
+  )
+    return;
+  if (
+    menu.options.length !== types.length ||
+    !menu.options.every((o) => types.includes(o.value))
+  )
+    return;
+  await message.edit({ components: panels["create-ticket"]().components });
+  console.log("Staff Application added to the ticket menu.");
+}
 const teamFor = (type) =>
   type === applicationType ? groups.apply : teams[types.indexOf(type)];
 const authorized = (m, t) =>

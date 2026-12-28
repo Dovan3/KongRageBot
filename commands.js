@@ -1,5 +1,5 @@
 import { roleLabel } from "./style.js";
-import { types, self } from "./core.js";
+import { types, self, applicationType } from "./core.js";
 const sections = {
   Moderation: [
     "ban user reason|Ban a member",
@@ -111,7 +111,7 @@ export const shop = {
   VIP: 1500,
 };
 const choices = {
-  category: [...types, "Staff Application"],
+  category: [...types, applicationType],
   mode: ["on", "off"],
   item: Object.keys(shop),
   badge: [
