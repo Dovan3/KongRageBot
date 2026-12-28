@@ -33,7 +33,7 @@ const teams = [
   mods,
   ["Support Team", "Developer", "Lead Developer", ...admins],
   mods,
-  management,
+  [...management, ...admins],
   management,
 ];
 export async function upgradeTicketMenu(g) {

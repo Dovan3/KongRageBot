@@ -125,7 +125,7 @@ test("moderation cannot target owner and owner role cannot run setup", async () 
     id: u,
     roles: { cache: new Map([["owner-role", true]]) },
   };
-  assert.ok(can(member, "admin"));
+  assert.ok(!can(member, "admin"));
   assert.ok(!can(member, "owner"));
   const owner = { id: other, user: { bot: false } };
   g.members = { fetch: async () => owner };
@@ -213,12 +213,12 @@ test("an existing seven-option menu receives the new 24-hour notice once", async
   assert.equal(edits, 1);
   assert.match(message.embeds[0].description, /24 hours/);
 });
-test("four moderator roles can handle all tickets except staff reports without recruitment authority", async () => {
+test("the moderator role can handle all tickets except staff reports without recruitment authority", async () => {
   const { moderatorRoles, types, applicationType, management } = await import(
     "./core.js"
   );
   const { teamFor, syncModeratorAccess } = await import("./tickets.js");
-  assert.equal(moderatorRoles.length, 4);
+  assert.equal(moderatorRoles.length, 1);
   const guild = {
     id: "guild",
     ownerId: "owner",
@@ -286,7 +286,7 @@ test("four moderator roles can handle all tickets except staff reports without r
   }
   assert.deepEqual(await syncModeratorAccess(guild), {
     checked: 6,
-    updated: 24,
+    updated: 6,
     failed: 0,
   });
   assert.deepEqual(await syncModeratorAccess(guild), {

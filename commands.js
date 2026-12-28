@@ -146,6 +146,7 @@ for (const [section, specs] of Object.entries(sections))
         "setxp",
         "addxp",
         "clearwarnings",
+        "ban",
         "softban",
         "unban",
       ].includes(name)

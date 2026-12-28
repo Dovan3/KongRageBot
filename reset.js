@@ -54,7 +54,7 @@ export async function inspectReset(g) {
     ...kept.map(describe).sort(),
     "KEEP members, bot database, saved transcripts and server identity. Reassign staff and verify again.",
     "MOVE Community rules and updates to the new rules and mod-logs channels.",
-    "CREATE 40 roles and:",
+    "CREATE 36 roles and:",
     ...entries.map((e) => e.label),
   ].join("\n");
   return {
@@ -188,7 +188,7 @@ export async function reset(i, action = "preview", key) {
       }
       const result = failed.length
         ? "Rebuilt with exceptions. Review the attached IDs."
-        : "Rebuild complete • 40 roles, 26 channels, 7 categories.";
+        : "Rebuild complete • 36 roles, 26 channels, 7 categories.";
       await channel(g, "staff-chat").send({
         content: result + " Reassign team roles and check verification.",
         files: failed.length

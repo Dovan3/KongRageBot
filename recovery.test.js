@@ -61,7 +61,7 @@ test("migration fails closed for altered IDs, duplicated roles and mismatched gu
   assert.equal(get("id:Owner"), "different");
   set("id:Owner", undefined);
   await recoverMappings(g, pin);
-  assert.equal(all("id:").length, 73);
+  assert.equal(all("id:").length, 69);
   assert.equal(all("panel:").length, 6);
   assert.ok(get("panel:verify").startsWith("panel-"));
   assert.equal(get("player:u").xp, 175);

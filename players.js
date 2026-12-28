@@ -1,4 +1,5 @@
 import { roleLabel } from "./style.js";
+import { rolePermissions } from "./permissions.js";
 import {
   get,
   set,
@@ -59,7 +60,10 @@ export async function sync(m) {
 export async function toggle(m, n, add) {
   const r = m.guild.roles.cache.get(id(n));
   check(
-    r?.editable && !r.permissions.bitfield,
+    r?.editable &&
+      (r.permissions.bitfield &
+        ~(n === "Verified" ? rolePermissions(n) : 0n)) ===
+        0n,
     "Role unavailable or has unexpected permissions. Ask the owner to check it.",
   );
   if (add) await m.roles.add(r);

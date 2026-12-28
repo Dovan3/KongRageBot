@@ -51,17 +51,19 @@ export const id = (n) => get("id:" + n),
   channel = (g, n) => g.channels.cache.get(id(n)),
   has = (m, n) => !!id(n) && m.roles.cache.has(id(n));
 export const roles =
-  "Owner|Co-Owner|Lead Developer|Developer|Management|Head Administrator|Administrator|Head Moderator|Senior Moderator|Moderator|Trial Moderator|Support Team|Application Manager|Event Manager|Game Tester|Bug Hunter|Content Creator|Partner|VIP|Server Booster|OG Member|Artist|Supreme Kong|Apex Predator|Shadow Gorilla|Silverback|Bloodfang|Rage Beast|Jungle Hunter|Wild Monkey|Baby Gorilla|Europe|North America|Asia & Oceania|Announcement Ping|Event Ping|Update Ping|Verified|Unverified|Bots".split(
+  "Owner|Co-Owner|Lead Developer|Developer|Management|Head Administrator|Moderator|Support Team|Application Manager|Event Manager|Game Tester|Bug Hunter|Content Creator|Partner|VIP|Server Booster|OG Member|Artist|Supreme Kong|Apex Predator|Shadow Gorilla|Silverback|Bloodfang|Rage Beast|Jungle Hunter|Wild Monkey|Baby Gorilla|Europe|North America|Asia & Oceania|Announcement Ping|Event Ping|Update Ping|Verified|Unverified|Bots".split(
     "|",
   );
 export const levels = [1, 5, 10, 20, 30, 40, 50, 75, 100],
-  ranks = roles.slice(22, 31).reverse(),
-  self = roles.slice(31, 37);
-export const management = [roles[0], roles[1], roles[4]],
-  admins = [...management, ...roles.slice(5, 7)],
-  moderatorRoles = roles.slice(7, 11),
+  ranks = roles
+    .slice(roles.indexOf("Supreme Kong"), roles.indexOf("Europe"))
+    .reverse(),
+  self = roles.slice(roles.indexOf("Europe"), roles.indexOf("Verified"));
+export const management = ["Owner", "Co-Owner", "Management"],
+  admins = ["Head Administrator"],
+  moderatorRoles = ["Moderator"],
   mods = [...admins, ...moderatorRoles],
-  staff = roles.slice(0, 14);
+  staff = roles.slice(0, roles.indexOf("Game Tester"));
 export const groups = {
   owner: [],
   admin: admins,

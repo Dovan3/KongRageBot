@@ -1,4 +1,5 @@
 import { roleLabel, roleStyle } from "./style.js";
+import { rolePermissions } from "./permissions.js";
 import {
   ChannelType as T,
   PermissionFlagsBits as P,
@@ -188,7 +189,10 @@ export async function plan(g) {
   for (const n of roles) {
     const existing = g.roles.cache.get(id(n));
     if (existing) {
-      if (existing.permissions?.bitfield > 0n && roles.indexOf(n) >= 14)
+      if (
+        !staff.includes(n) &&
+        ((existing.permissions?.bitfield ?? 0n) & ~rolePermissions(n)) !== 0n
+      )
         errors.push("Remove extra server permissions from " + n);
       if (!existing.editable) errors.push("Move the bot above " + n);
       continue;
@@ -353,14 +357,14 @@ export async function provision(g, p) {
   for (const n of p.missing) {
     const r = await g.roles.create({
       ...roleStyle(n),
-      permissions: 0n,
+      permissions: rolePermissions(n),
       reason: "KongRage setup",
     });
     set("id:" + n, r.id);
   }
-  if (p.missing.length === 40)
+  if (p.missing.length === roles.length)
     await g.roles.setPositions(
-      roles.map((n, j) => ({ role: id(n), position: 40 - j })),
+      roles.map((n, j) => ({ role: id(n), position: roles.length - j })),
     );
   for (const e of p.newRooms) {
     const c = await g.channels.create({

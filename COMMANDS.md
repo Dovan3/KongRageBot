@@ -6,7 +6,7 @@ Owner means the actual server owner. Ticket actions have additional creator and 
 
 | Command | Access | Description |
 | --- | --- | --- |
-| /ban user reason | mod | Ban a member |
+| /ban user reason | admin | Ban a member |
 | /kick user reason | mod | Remove a member |
 | /timeout user minutes reason | mod | Temporarily restrict a member |
 | /untimeout user | mod | Remove a timeout |

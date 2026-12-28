@@ -6,7 +6,7 @@ import { roleLabel } from "./style.js";
 // Pin the verified pre-migration guild and key-to-ID mapping. Never grant
 // staff access merely because a role happens to have the expected name.
 const original =
-  "b0c74414008484b6409b90a66755e21a97b9b4dd9f1b38517479902f1e9e4984";
+  "1ee5aede8e31a4e04d594605d509d84a81f0bd9ed6f05e748b4b19500616d46b";
 export function fingerprint(guildId, pairs) {
   return createHash("sha256")
     .update(JSON.stringify([guildId, [...pairs].sort()]))

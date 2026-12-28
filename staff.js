@@ -6,7 +6,7 @@ import {
   check,
   id,
   has,
-  roles,
+  staff,
   channel,
   panels,
   log,
@@ -83,7 +83,7 @@ export async function moderation(i, n, o, target) {
     await g.members.unban(o.userid, "By " + u);
   } else {
     const m = await g.members.fetch(target.id);
-    const position = (m) => roles.slice(0, 14).findIndex((k) => has(m, k));
+    const position = (m) => staff.findIndex((k) => has(m, k));
     check(
       m.id !== u &&
         !m.user.bot &&

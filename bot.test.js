@@ -72,7 +72,7 @@ test("82 unique commands survive Discord serialization", () => {
   }
 });
 test("preview is read-only and setup can resume without duplication", async () => {
-  assert.equal(roles.length, 40);
+  assert.equal(roles.length, 36);
   assert.equal(entries.length, 33);
   await assert.rejects(setup({ ...i, user: { id: "8" } }));
   const preview = await setup(i);
@@ -81,7 +81,7 @@ test("preview is read-only and setup can resume without duplication", async () =
   await assert.rejects(setup(i, "confirm", "invalid"));
   await setup(i, "confirm", key);
   assert.equal(cache.size, 33);
-  assert.equal(g.roles.cache.size, 40);
+  assert.equal(g.roles.cache.size, 36);
   const p = await plan(g);
   assert.equal(
     p.errors.length + p.missing.length + p.newRooms.length + p.changes.length,
@@ -228,17 +228,47 @@ test("full rebuild requires owner, current preview and button confirmation befor
   await reset(interaction, "execute", valid);
   assert.ok(moved);
   assert.equal(cache.size, 33);
-  assert.equal(g.roles.cache.size, 40);
+  assert.equal(g.roles.cache.size, 36);
   assert.ok(cache.has(id("KongRage Live")));
   await assert.rejects(reset(interaction, "execute", valid));
 });
-test("All 40 roles have unique emoji names and no permissions in their style", () => {
+test("All 36 roles have unique emoji names and no permissions in their style", () => {
   const labels = roles.map((n) => roleStyle(n).name);
-  assert.equal(new Set(labels).size, 40);
+  assert.equal(new Set(labels).size, 36);
   for (const n of roles) {
     const s = roleStyle(n);
     assert.ok(s.name.includes("〡"));
     assert.ok(!("permissions" in s));
     assert.equal(typeof s.colors.primaryColor, "number");
   }
+});
+import { rolePermissions } from "./permissions.js";
+test("one native admin and one mod, with no administrator bypass or privileged self-roles", async () => {
+  const { admins, moderatorRoles, self, ranks, management } = await import(
+    "./core.js"
+  );
+  assert.deepEqual(admins, ["Head Administrator"]);
+  assert.deepEqual(moderatorRoles, ["Moderator"]);
+  const admin = new Bits(rolePermissions(admins[0])),
+    mod = new Bits(rolePermissions("Moderator"));
+  for (const p of [
+    P.KickMembers,
+    P.ManageMessages,
+    P.ModerateMembers,
+    P.MoveMembers,
+  ]) {
+    assert.ok(admin.has(p));
+    assert.ok(mod.has(p));
+  }
+  for (const p of [P.BanMembers, P.ManageChannels, P.ManageRoles]) {
+    assert.ok(admin.has(p));
+    assert.ok(!mod.has(p));
+  }
+  for (const n of roles)
+    assert.ok(!new Bits(rolePermissions(n)).has(P.Administrator));
+  for (const n of [...self, ...ranks, ...management, "VIP"])
+    assert.equal(rolePermissions(n), 0n);
+  assert.equal(ranks.length, 9);
+  assert.equal(self.length, 6);
+  assert.ok(new Bits(rolePermissions("Verified")).has(P.SendMessages));
 });
