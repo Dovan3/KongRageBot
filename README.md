@@ -57,6 +57,8 @@ Mit /level siehst du deine Gesamt-XP und den Fortschritt zum nächsten Level. Je
 
 ## Hosting auf Wispbyte
 
+Der Bot sortiert vorhandene, in der Datenbank erfasste Tickets beim Start. Neue Kategorien entstehen bei Bedarf pro Tickettyp und für geschlossene Tickets. Beim Verschieben bleiben die privaten Kanalrechte erhalten. Beim erneuten Öffnen kehrt das Ticket in seine ursprüngliche Kategorie zurück. Über **Delete** können zuständige Teammitglieder einen geschlossenen Kanal samt lokalem Transkript sofort löschen. Staff Reports bleiben dem Management vorbehalten. Für das Update genügt ein Neustart mit dem neuen Code und der bisherigen Datenbank.
+
 Verwende Node.js 24 oder neuer und `index.js` als Startdatei. Bewahre `DISCORD_TOKEN` und `GUILD_ID` in den privaten Einstellungen des Hosters oder in einer privaten `.env` auf. Betreibe nur eine Instanz. Halte `database/` und `transcripts/` bei Updates persistent und sichere sie separat. GitHub enthält keine Zugangsdaten oder Datenbank.
 
 Beim ersten Umzug von KongRage erkennt der Bot die ursprünglichen 36 Rollen und 33 Kanäle einschließlich Kategorien. Er überprüft die Zuordnung aller IDs gegen einen gespeicherten Prüfwert und sucht die sechs eigenen Panels. Bei einer Abweichung übernimmt er keine fremden Rollen. Schon gespeicherte Zuordnungen bleiben bestehen. Die Wiederherstellung erzeugt oder löscht keine Discord-Kanäle. Für XP, Bananen, Moderationsfälle und Tickets ist eine separate Sicherung erforderlich. Verwende zur Wiederherstellung niemals /resetserver.

@@ -34,6 +34,11 @@ test("staff applications create exactly one private ticket with reviewer control
   const posts = [];
   let created = 0;
   g.channels.create = async (data) => {
+    if (data.type === 4) {
+      const category = { ...data, id: "applications-category" };
+      g.channels.cache.set(category.id, category);
+      return category;
+    }
     const room = {
       ...data,
       id: "private" + ++created,
@@ -46,6 +51,8 @@ test("staff applications create exactly one private ticket with reviewer control
   assert.match(await application(i, "submit", {}), /<#private1>/);
   assert.equal(created, 1);
   const room = g.channels.cache.get("private1");
+  assert.equal(room.parent, "applications-category");
+  assert.match(g.channels.cache.get(room.parent).name, /STAFF APPLICATIONS/);
   assert.ok(room.permissionOverwrites[0].deny.includes(P.ViewChannel));
   assert.ok(room.permissionOverwrites.some((x) => x.id === u));
   assert.ok(

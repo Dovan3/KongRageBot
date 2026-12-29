@@ -78,6 +78,64 @@ const ticketAccess = {
 };
 const allow = Object.keys(ticketAccess).map((name) => P[name]);
 
+const folders = new Map([
+  ["General Support", "🎫 SUPPORT TICKETS"],
+  ["Player Report", "🚨 PLAYER REPORTS"],
+  ["Bug Report", "🐛 BUG REPORTS"],
+  ["Ban Appeal", "⚖️ BAN APPEALS"],
+  ["Partnership", "🤝 PARTNERSHIPS"],
+  ["Staff Report", "🔒 STAFF REPORTS"],
+  [applicationType, "📋 STAFF APPLICATIONS"],
+  ["closed", "📁 CLOSED TICKETS"],
+]);
+const pendingFolders = new Map();
+async function category(g, type, current) {
+  const name = folders.get(type);
+  check(name, "Unknown ticket category.");
+  for (let page = 1; ; page++) {
+    const key = "ticketFolder:" + g.id + ":" + type + ":" + page;
+    const saved = g.channels.cache.get(get(key));
+    if (saved?.type === ChannelType.GuildCategory) {
+      if (saved.id === current || [...g.channels.cache.values()].filter(
+        c => c.parentId === saved.id && !c.isThread()).length < 50)
+        return saved.id;
+      continue;
+    }
+    if (!pendingFolders.has(key)) {
+      const creating = g.channels.create({
+        type: ChannelType.GuildCategory,
+        name: page === 1 ? name : name + " " + page,
+        permissionOverwrites: [
+          { id: g.id, type: 0, deny: [P.ViewChannel] },
+          { id: g.client.user.id, type: 1, allow: [P.ViewChannel, P.ManageChannels] },
+        ],
+        reason: "Organize private KongRage tickets",
+      }).then(c => set(key, c.id)).finally(() => pendingFolders.delete(key));
+      pendingFolders.set(key, creating);
+    }
+    return pendingFolders.get(key);
+  }
+}
+async function moveTicket(g, room, t) {
+  const parent = await category(g, t.closed ? "closed" : t.type, room.parentId);
+  // Never inherit category permissions, including in the shared archive.
+  if (room.parentId !== parent)
+    await room.setParent(parent, { lockPermissions: false });
+}
+async function changeStatus(g, room, ticket, closed) {
+  const previous = room.parentId;
+  await moveTicket(g, room, { ...ticket, closed });
+  try {
+    await room.permissionOverwrites.edit(
+      ticket.user, { SendMessages: !closed }, { type: 1 },
+    );
+  } catch (error) {
+    await room.setParent(previous, { lockPermissions: false })
+      .catch(e => console.error("Could not restore ticket category", room.id, e.code));
+    throw error;
+  }
+}
+
 export async function syncModeratorAccess(g) {
   let updated = 0,
     failed = 0,
@@ -126,13 +184,36 @@ export async function syncModeratorAccess(g) {
 const authorized = (m, t) =>
   m.id === m.guild.ownerId || teamFor(t.type)?.some((n) => has(m, n));
 const file = (c) => dir + "/" + c + ".txt";
-const controls = () =>
-  row(
-    btn("claim", "Claim"),
-    btn("close", "Close", 4),
+const controls = (closed) =>
+  closed ? row(
     btn("reopen", "Reopen", 3),
     btn("transcript", "Transcript"),
+    btn("deleteTicket:" + closed, "Delete", 4),
+  ) : row(
+    btn("claim", "Claim"),
+    btn("close", "Close", 4),
+    btn("transcript", "Transcript"),
   );
+async function closedMessage(c, k, t) {
+  const message = await c.send(card(
+    "Ticket closed",
+    "The creator can rate this ticket. Staff can reopen it or use Delete to permanently remove this channel and its saved transcript now. Automatic deletion <t:" +
+      Math.ceil(expiresAt(t.closed) / 1000) + ":R>.",
+    [row(...[1,2,3,4,5].map(n => btn("rate:" + n, n + " ★"))), controls(t.closed)],
+  ));
+  set(k, { ...t, closedMessage: message.id });
+}
+export async function organizeTickets(g) {
+  for (const [channelId] of all("ticket:")) {
+    const k = "ticket:" + channelId;
+    await locked(k, async () => {
+      const t = get(k), c = g.channels.cache.get(channelId);
+      if (!t || !teamFor(t.type) || c?.type !== ChannelType.GuildText) return;
+      await moveTicket(g,c,t);
+      if (t.closed && !t.closedMessage) await closedMessage(c,k,t);
+    }).catch(e => console.error("Could not organize ticket",channelId,e.code));
+  }
+}
 async function history(c) {
   let before;
   const lines = [];
@@ -191,6 +272,7 @@ export async function createTicket(i, type, applicationAnswer) {
     );
     const c = await g.channels.create({
       name,
+      parent: await category(g,type),
       type: ChannelType.GuildText,
       permissionOverwrites: [
         { id: g.id, type: 0, deny: [P.ViewChannel] },
@@ -242,6 +324,14 @@ export async function ticketAction(i, action, value) {
     const team = authorized(i.member, t),
       own = i.user.id === t.user;
     check(team || own);
+    if (action === "deleteTicket") {
+      check(team && t.closed && String(t.closed) === value,
+        "Only authorized staff can delete a currently closed ticket.");
+      await c.delete("Closed ticket deleted by " + i.user.id);
+      rmSync(file(c.id), {force:true});
+      set(k, undefined);
+      return;
+    }
     if (action === "rate") {
       check(
         own && t.closed && !t.rating && [1, 2, 3, 4, 5].includes(+value),
@@ -271,37 +361,17 @@ export async function ticketAction(i, action, value) {
     }
     if (action === "close") {
       check(!t.closed, "Already closed.");
-      await c.permissionOverwrites.edit(
-        t.user,
-        { SendMessages: false },
-        { type: 1 },
-      );
+      await changeStatus(i.guild,c,t,true);
       t.closed = Date.now();
       set(k, t);
-      await c.send(
-        card(
-          "Ticket closed",
-          "The creator can rate this ticket. Staff can reopen it. This channel and its saved transcript will be deleted after " +
-            config.retentionHours +
-            " hours (<t:" +
-            Math.ceil(expiresAt(t.closed) / 1000) +
-            ":R>).",
-          [
-            row(...[1, 2, 3, 4, 5].map((n) => btn("rate:" + n, n + " ★"))),
-            controls(),
-          ],
-        ),
-      );
+      await closedMessage(c,k,t);
       writeFileSync(file(c.id), await history(c));
     }
     if (action === "reopen") {
       check(team && t.closed, "Only staff can reopen a closed ticket.");
-      await c.permissionOverwrites.edit(
-        t.user,
-        { SendMessages: true },
-        { type: 1 },
-      );
+      await changeStatus(i.guild,c,t,false);
       delete t.closed;
+      delete t.closedMessage;
       delete t.rating;
       set(k, t);
       rmSync(file(c.id), { force: true });

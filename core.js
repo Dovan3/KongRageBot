@@ -147,7 +147,7 @@ export const panels = {
       "🎫  SUPPORT  /  Private tickets",
       "Select a category for a private ticket. Ban appeals are for game bans. Moderators can access all tickets including staff applications, except Staff Reports. Staff Reports go to management. Server owners and Discord administrators can access private channels. Closed tickets are retained for " +
         config.retentionHours +
-        " hours, then the channel and saved transcript are deleted.",
+        " hours, then the channel and saved transcript are deleted. Authorized staff can delete both sooner.",
       [menu("ticket", [...types, applicationType], "Select a category")],
     ),
   applications: () =>

@@ -41,6 +41,7 @@ import {
   ticketAction,
   cleanup,
   upgradeTicketMenu,
+  organizeTickets,
   syncModeratorAccess,
 } from "./tickets.js";
 import { announceMember } from "./welcome.js";
@@ -95,6 +96,7 @@ client.once(Events.ClientReady, async () => {
     );
     await cleanup(g);
     await syncModeratorAccess(g).catch(fail);
+    await organizeTickets(g).catch(fail);
     setInterval(() => cleanup(g).catch(fail), 60_000).unref();
   } catch (e) {
     fail(e);
@@ -264,6 +266,7 @@ async function handle(i) {
         i.values?.[0] ||
         (n === "report" ? "Player Report" : "Staff Report"),
     );
+  if (n === "deleteTicket" && i.isButton()) return ticketAction(i, n, v);
   if (["claim", "close", "reopen", "transcript", "rate"].includes(n))
     return ticketAction(i, n, v || o.stars);
   let result;

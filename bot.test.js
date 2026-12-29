@@ -11,8 +11,9 @@ import { entries, plan, setup, perms } from "./setup.js";
 import { set, get, id, roles, can, types, panels, day } from "./core.js";
 import { commands, payload } from "./commands.js";
 import { player, rank, collect, transfer, toggle } from "./players.js";
-import { cleanup, openTicket, ticketAction } from "./tickets.js";
+import { cleanup, openTicket, ticketAction, organizeTickets } from "./tickets.js";
 import { existsSync } from "node:fs";
+let nextChannelId = 1000;
 const cache = new Collection(),
   g = {
     id: "1",
@@ -43,7 +44,12 @@ const cache = new Collection(),
       create: async (data) => {
         const c = {
           ...data,
-          id: String(1000 + cache.size),
+          id: String(nextChannelId++),
+          parentId: data.parent,
+          setParent: async (parent, options) => {
+            assert.equal(options.lockPermissions, false);
+            c.parentId = parent;
+          },
           isThread: () => false,
           send: async () => ({ id: "msg" }),
           messages: {
@@ -149,11 +155,25 @@ test("closed tickets expire at 24 hours and reopening cancels deletion", async (
   await openTicket(user, "Staff Report");
   const c = cache.last();
   user.channel = c;
+  const original = c.parentId;
+  assert.match(cache.get(original).name, /STAFF REPORTS/);
+  const posts = [];
+  c.send = async m => { posts.push(m); return {id:"notice"}; };
   assert.ok(!c.overwrites.some((x) => x.id === id("Support Team")));
   assert.ok(c.overwrites.some((x) => x.id === id("Management")));
   await assert.rejects(openTicket(user, "Staff Report"));
   await assert.rejects(ticketAction(user, "claim"));
   await ticketAction(user, "close");
+  assert.match(cache.get(c.parentId).name, /CLOSED TICKETS/);
+  const button = posts[0].components[1].components.find(b => b.label === "Delete");
+  const stamp = button.custom_id.split(":")[1];
+  await assert.rejects(ticketAction(user,"deleteTicket",stamp));
+  const mod = { ...user, user:{id:"9"}, member:{id:"9", guild:g,roles:{cache:new Map([[id("Moderator"),true]])}} };
+  await assert.rejects(ticketAction(mod,"deleteTicket",stamp));
+  const owner = {...i, member:{id:"2",guild:g},channel:c};
+  await assert.rejects(ticketAction(owner,"deleteTicket","stale"));
+  await organizeTickets(g);
+  assert.equal(posts.length,1);
   await ticketAction(user, "rate", 5);
   await assert.rejects(ticketAction(user, "rate", 4));
   const firstClose = get("ticket:" + c.id).closed;
@@ -165,12 +185,33 @@ test("closed tickets expire at 24 hours and reopening cancels deletion", async (
     "reopen",
   );
   await cleanup(g, firstClose + day);
+  assert.equal(c.parentId,original);
+  await assert.rejects(ticketAction(owner,"deleteTicket",stamp));
   assert.ok(cache.has(c.id));
   await ticketAction(user, "close");
   await cleanup(g, get("ticket:" + c.id).closed + day);
   assert.ok(!cache.has(c.id));
   assert.equal(get("ticket:" + c.id), undefined);
   assert.ok(!existsSync("transcripts/tests/" + c.id + ".txt"));
+});
+test("legacy tickets move once and moderators can delete closed support tickets", async () => {
+  const c = await g.channels.create({name:"legacy",type:0});
+  const k = "ticket:" + c.id;
+  let posts = 0;
+  c.send = async () => ({id:String(++posts)});
+  set(k,{type:"General Support",user:"11"});
+  await organizeTickets(g);
+  assert.match(cache.get(c.parentId).name,/SUPPORT TICKETS/);
+  const closed = Date.now();
+  set(k,{...get(k),closed});
+  await organizeTickets(g);
+  await organizeTickets(g);
+  assert.equal(posts,1);
+  assert.match(cache.get(c.parentId).name,/CLOSED TICKETS/);
+  const mod = {guild:g, user:{id:"9"}, member:{id:"9",guild:g,roles:{cache:new Map([[id("Moderator"),true]])}},channel:c};
+  await ticketAction(mod,"deleteTicket",String(closed));
+  assert.equal(get(k),undefined);
+  assert.ok(!cache.has(c.id));
 });
 import { reset } from "./reset.js";
 import { ChannelType as T } from "discord.js";
@@ -190,12 +231,13 @@ test("Stage grants moderation to event managers only among regular event partici
   );
 });
 test("full rebuild requires owner, current preview and button confirmation before deletion", async () => {
+  const before = cache.size;
   for (const c of cache.values()) c.manageable = true;
   g.fetch = async () => g;
   let moved = false;
   g.edit = async (data) => {
     assert.ok(cache.has(data.rulesChannel));
-    assert.equal(cache.size, 66);
+    assert.equal(cache.size, before + 33);
     moved = true;
   };
   for (const r of g.roles.cache.values())
@@ -217,13 +259,13 @@ test("full rebuild requires owner, current preview and button confirmation befor
   await assert.rejects(
     reset({ ...interaction, channelId: "other" }, "execute", first),
   );
-  assert.equal(cache.size, 33);
+  assert.equal(cache.size, before);
   await reset(interaction, "cancel", first);
   await assert.rejects(reset(interaction, "execute", first));
   const stale = await preview();
   cache.first().name = "changed";
   await assert.rejects(reset(interaction, "execute", stale));
-  assert.equal(cache.size, 33);
+  assert.equal(cache.size, before);
   const valid = await preview();
   await reset(interaction, "execute", valid);
   assert.ok(moved);
