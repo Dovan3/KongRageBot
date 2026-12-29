@@ -7,7 +7,7 @@ import {
   PermissionsBitField as Bits,
   ApplicationCommandManager as A,
 } from "discord.js";
-import { entries, plan, setup, perms } from "./setup.js";
+import { entries, plan, setup, perms, upgradeVoiceRooms } from "./setup.js";
 import { set, get, id, roles, can, types, panels, day } from "./core.js";
 import { commands, payload } from "./commands.js";
 import { player, rank, collect, transfer, toggle } from "./players.js";
@@ -79,14 +79,14 @@ test("82 unique commands survive Discord serialization", () => {
 });
 test("preview is read-only and setup can resume without duplication", async () => {
   assert.equal(roles.length, 36);
-  assert.equal(entries.length, 33);
+  assert.equal(entries.length, 34);
   await assert.rejects(setup({ ...i, user: { id: "8" } }));
   const preview = await setup(i);
   assert.equal(cache.size, 0);
   const key = preview.components[0].components[0].custom_id.split(":")[2];
   await assert.rejects(setup(i, "confirm", "invalid"));
   await setup(i, "confirm", key);
-  assert.equal(cache.size, 33);
+  assert.equal(cache.size, 34);
   assert.equal(g.roles.cache.size, 36);
   const p = await plan(g);
   assert.equal(
@@ -218,7 +218,7 @@ import { ChannelType as T } from "discord.js";
 test("Stage grants moderation to event managers only among regular event participants", () => {
   const stage = entries.find((e) => e.type === T.GuildStageVoice);
   assert.equal(stage.label, "🎙️・KongRage Live");
-  assert.equal(new Set(entries.map((e) => e.label)).size, 33);
+  assert.equal(new Set(entries.map((e) => e.label)).size, 34);
   for (const e of entries)
     for (const overwrite of perms(g, e))
       assert.ok(!overwrite.allow?.includes(P.ManageRoles));
@@ -237,7 +237,7 @@ test("full rebuild requires owner, current preview and button confirmation befor
   let moved = false;
   g.edit = async (data) => {
     assert.ok(cache.has(data.rulesChannel));
-    assert.equal(cache.size, before + 33);
+    assert.equal(cache.size, before + 34);
     moved = true;
   };
   for (const r of g.roles.cache.values())
@@ -269,10 +269,30 @@ test("full rebuild requires owner, current preview and button confirmation befor
   const valid = await preview();
   await reset(interaction, "execute", valid);
   assert.ok(moved);
-  assert.equal(cache.size, 33);
+  assert.equal(cache.size, 34);
   assert.equal(g.roles.cache.size, 36);
   assert.ok(cache.has(id("KongRage Live")));
   await assert.rejects(reset(interaction, "execute", valid));
+});
+test("numbered voice migration keeps IDs, Stage, AFK and staff rooms and runs once", async () => {
+  const existing = entries.filter(e => e.previousLabel);
+  const ids = existing.map(e => id(e.name));
+  const untouched = ["KongRage Live", "AFK", "Staff Meeting"].map(n => cache.get(id(n)));
+  const names = untouched.map(c => c.name);
+  cache.delete(id("Comp VC 2"));
+  set("id:Comp VC 2", undefined);
+  for (const e of existing) {
+    const c = cache.get(id(e.name));
+    c.rawPosition = 3;
+    c.name = e.previousLabel;
+    c.setName = async name => { c.name = name; };
+  }
+  await upgradeVoiceRooms(g);
+  await upgradeVoiceRooms(g);
+  assert.deepEqual([...ids,id("Comp VC 2")].map(k => cache.get(k).name),
+    ["🔊・General VC 1","🔊・General VC 2","🏆・Comp VC 1","🏆・Comp VC 2"]);
+  assert.deepEqual(untouched.map(c => c.name), names);
+  assert.equal(cache.size, 34);
 });
 test("All 36 roles have unique emoji names and no permissions in their style", () => {
   const labels = roles.map((n) => roleStyle(n).name);

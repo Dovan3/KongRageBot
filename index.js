@@ -26,7 +26,7 @@ import {
   locked,
   self,
 } from "./core.js";
-import { setup, plan } from "./setup.js";
+import { setup, plan, upgradeVoiceRooms } from "./setup.js";
 import { commands, payload, help } from "./commands.js";
 import { players, toggle, onMessage, sync } from "./players.js";
 import {
@@ -89,6 +89,7 @@ client.once(Events.ClientReady, async () => {
     check(g, "Invite the bot to your server and check GUILD_ID.");
     set("guild", g.id);
     console.log(await recoverMappings(g));
+    await upgradeVoiceRooms(g).catch(fail);
     await g.commands.set(payload);
     await upgradeTicketMenu(g).catch(fail);
     console.log(

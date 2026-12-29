@@ -20,6 +20,7 @@ test("migration fails closed for altered IDs, duplicated roles and mismatched gu
     pairs.push([n, id]);
   }
   for (const e of entries) {
+    if (e.name === "Comp VC 2") continue;
     const id = "c" + pairs.length;
     g.channels.cache.set(id, {
       id,

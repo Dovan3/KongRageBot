@@ -30,7 +30,7 @@ export const layout = {
   "🦍 COMMUNITY": "general media clips memes looking-for-group",
   "📂 FORUMS": "suggestions bug-reports fan-art",
   "🎫 SUPPORT": "create-ticket applications",
-  "🔊 VOICE CHANNELS": "KongRage Live|Jungle Lounge|Rage Room|Gaming Squad|AFK",
+  "🔊 VOICE CHANNELS": "KongRage Live|Jungle Lounge|Rage Room|Gaming Squad|Comp VC 2|AFK",
   "🔒 STAFF ONLY": "staff-chat|mod-logs|ticket-logs|Staff Meeting",
 };
 export const entries = Object.entries(layout).flatMap(([parent, s], i) => [
@@ -50,7 +50,7 @@ export const entries = Object.entries(layout).flatMap(([parent, s], i) => [
   })),
 ]);
 const icons =
-  "👋 📜 ✅ 📣 🧬 🗺️ 🎭 💬 📸 🎬 🗿 🎮 💡 🐛 🎨 🎫 📝 🎙️ 🌴 🔥 🎧 💤 🛡️ 📋 🧾 🔒".split(
+  "👋 📜 ✅ 📣 🧬 🗺️ 🎭 💬 📸 🎬 🗿 🎮 💡 🐛 🎨 🎫 📝 🎙️ 🌴 🔥 🎧 🏆 💤 🛡️ 📋 🧾 🔒".split(
     " ",
   );
 let index = 0;
@@ -58,6 +58,47 @@ for (const e of entries)
   e.label = e.parent
     ? icons[index++] + "・" + e.name
     : e.name.replace(" ", " ━━ ");
+// Preserve the original storage keys and pinned IDs across the rename.
+const renamed = new Map([
+  ["Jungle Lounge", "🔊・General VC 1"],
+  ["Rage Room", "🔊・General VC 2"],
+  ["Gaming Squad", "🏆・Comp VC 1"],
+]);
+for (const e of entries) {
+  if (!renamed.has(e.name)) continue;
+  e.previousLabel = e.label;
+  e.label = renamed.get(e.name);
+}
+
+export async function upgradeVoiceRooms(g) {
+  const extra = entries.find(e => e.name === "Comp VC 2");
+  const category = channel(g, extra.parent);
+  if (category?.type !== T.GuildCategory) return;
+  let changed = 0;
+  for (const e of entries.filter(e => e.previousLabel)) {
+    const room = channel(g, e.name);
+    if (room?.type !== T.GuildVoice || room.parentId !== category.id) return;
+    if (room.name === e.label) continue;
+    if (room.name !== e.previousLabel) return;
+    await room.setName(e.label, "Number KongRage voice channels");
+    changed++;
+  }
+  if (!id(extra.name) && !g.channels.cache.some(c => c.name === extra.label)) {
+    if (![...staff, "Verified"].every(n => g.roles.cache.has(id(n)))) return;
+    const first = channel(g, "Gaming Squad");
+    const room = await g.channels.create({
+      name: extra.label,
+      type: extra.type,
+      parent: category.id,
+      position: first.rawPosition + 1,
+      permissionOverwrites: perms(g, extra),
+      reason: "Add second competitive voice channel",
+    });
+    set("id:" + extra.name, room.id);
+    changed++;
+  }
+  console.log("Numbered voice rooms updated:", changed);
+}
 const topics = {
   general: "Welcome to the jungle. Chat, meet players and keep it friendly.",
   "looking-for-group":

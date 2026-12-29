@@ -188,7 +188,7 @@ export async function reset(i, action = "preview", key) {
       }
       const result = failed.length
         ? "Rebuilt with exceptions. Review the attached IDs."
-        : "Rebuild complete • 36 roles, 26 channels, 7 categories.";
+        : "Rebuild complete • 36 roles, 27 channels, 7 categories.";
       await channel(g, "staff-chat").send({
         content: result + " Reassign team roles and check verification.",
         files: failed.length

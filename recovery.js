@@ -14,7 +14,9 @@ export function fingerprint(guildId, pairs) {
 }
 
 export async function recoverMappings(g, expected = original) {
-  const keys = [...roles, ...entries.map((e) => e.name)];
+  // Only the original layout is covered by the pinned fingerprint.
+  const originalEntries = entries.filter(e => e.name !== "Comp VC 2");
+  const keys = [...roles, ...originalEntries.map((e) => e.name)];
   if (
     keys.every((k) => get("id:" + k)) &&
     Object.keys(panels).every((k) => get("panel:" + k))
@@ -34,9 +36,9 @@ export async function recoverMappings(g, expected = original) {
       );
     pairs.push([name, matches.first().id]);
   }
-  for (const e of entries) {
+  for (const e of originalEntries) {
     const matches = g.channels.cache.filter(
-      (c) => c.type === e.type && c.name === e.label,
+      (c) => c.type === e.type && (c.name === e.label || c.name === e.previousLabel),
     );
     if (matches.size !== 1)
       return (
