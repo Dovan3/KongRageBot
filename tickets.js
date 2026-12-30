@@ -214,7 +214,7 @@ const actionLabels = {
   reopen: "Reopened",
 };
 async function logTicket(i, c, ticket, action) {
-  if (ticket.type === "Staff Report" || ticket.type === applicationType) return;
+  if (ticket.type === "Staff Report") return;
   if (!channel(i.guild, "ticket-logs")) return;
   const actor = i.user.username;
   const opener = ticket.openedBy ??

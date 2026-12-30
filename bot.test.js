@@ -11,7 +11,7 @@ import { entries, plan, setup, perms, upgradeVoiceRooms } from "./setup.js";
 import { set, get, id, roles, can, types, panels, day } from "./core.js";
 import { commands, payload } from "./commands.js";
 import { player, rank, collect, transfer, toggle } from "./players.js";
-import { cleanup, openTicket, ticketAction, organizeTickets } from "./tickets.js";
+import { cleanup, createTicket, openTicket, ticketAction, organizeTickets } from "./tickets.js";
 import { existsSync } from "node:fs";
 let nextChannelId = 1000;
 const cache = new Collection(),
@@ -149,7 +149,8 @@ test("levels and daily rewards, no negative transfers", () => {
   assert.equal(q.coins, 50);
   assert.equal(p.coins, 50);
 });
-test("closed tickets expire at 24 hours and reopening cancels deletion", async () => {
+test("staff reports stay private and expire after 24 hours unless reopened", async (t) => {
+  const logger = t.mock.method(cache.get(id("ticket-logs")), "send");
   const m = { id: "7", guild: g, roles: { cache: new Map() } },
     user = { ...i, user: { id: m.id, username: "kong.player_1" }, member: m };
   await openTicket(user, "Staff Report");
@@ -194,6 +195,7 @@ test("closed tickets expire at 24 hours and reopening cancels deletion", async (
   assert.ok(!cache.has(c.id));
   assert.equal(get("ticket:" + c.id), undefined);
   assert.ok(!existsSync("transcripts/tests/" + c.id + ".txt"));
+  assert.equal(logger.mock.callCount(), 0);
 });
 test("legacy tickets move once and moderators can delete closed support tickets", async () => {
   const c = await g.channels.create({name:"ticket-0042",type:0});
@@ -223,12 +225,13 @@ test("legacy tickets move once and moderators can delete closed support tickets"
   assert.equal(get(k),undefined);
   assert.ok(!cache.has(c.id));
 });
-test("ticket logs show the creator and actual staff username without pinging", async (t) => {
+for (const type of ["General Support", "Staff Application"])
+test(type + " logs show the creator and actual staff username without pinging", async (t) => {
   const logs = [];
   t.mock.method(cache.get(id("ticket-logs")), "send", async message => logs.push(message));
-  const creator = { ...i, user: { id: "99887766", username: "kong.player" } };
-  await openTicket(creator, "General Support");
-  const channel = cache.last();
+  const creatorId = type === "Staff Application" ? "99887767" : "99887766";
+  const creator = { ...i, user: { id: creatorId, username: "kong.player" } };
+  const channel = await createTicket(creator, type, "Private application answer");
   const agent = {
     ...i, channel,
     user: { id: "88776655", username: "mod_one" },
@@ -244,7 +247,8 @@ test("ticket logs show the creator and actual staff username without pinging", a
   assert.match(logs[2].content, /Opened by.*@kong\.player/);
   assert.match(logs[3].content, /Reopened by.*@mod_one/);
   for (const message of logs) {
-    assert.doesNotMatch(message.content, /99887766|88776655/);
+    assert.ok(message.content.includes(type));
+    assert.doesNotMatch(message.content, /9988776[67]|88776655|Private application answer/);
     assert.deepEqual(message.allowedMentions.parse, []);
   }
 });
