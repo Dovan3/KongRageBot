@@ -21,7 +21,7 @@ const msgs = [],
   },
   i = {
     guild: g,
-    user: { id: u },
+    user: { id: u, username: "kongcreator" },
     fields: {
       getTextInputValue: () => "I can help with bug reports and feedback.",
     },
@@ -51,6 +51,7 @@ test("staff applications create exactly one private ticket with reviewer control
   assert.match(await application(i, "submit", {}), /<#private1>/);
   assert.equal(created, 1);
   const room = g.channels.cache.get("private1");
+  assert.equal(room.name, "application-kongcreator");
   assert.equal(room.parent, "applications-category");
   assert.match(g.channels.cache.get(room.parent).name, /STAFF APPLICATIONS/);
   assert.ok(room.permissionOverwrites[0].deny.includes(P.ViewChannel));
@@ -76,7 +77,7 @@ test("staff applications create exactly one private ticket with reviewer control
   assert.match(posts.at(-1), /Accepted/);
 });
 test("legacy pending applications get a ticket and failures remain retryable", async () => {
-  const user = { ...i, user: { id: "legacy" } };
+  const user = { ...i, user: { id: "legacy", username: "legacy" } };
   set("app:legacy", {
     status: "Pending",
     answer: "Previously submitted answer",
@@ -96,7 +97,7 @@ test("legacy pending applications get a ticket and failures remain retryable", a
   );
   assert.equal(get("app:legacy").ticketId, undefined);
   await assert.rejects(
-    application({ ...user, guild, user: { id: "new" } }, "submit", {}),
+    application({ ...user, guild, user: { id: "new", username: "new" } }, "submit", {}),
     /No access/,
   );
   assert.equal(get("app:new"), undefined);

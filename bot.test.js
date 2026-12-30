@@ -151,11 +151,12 @@ test("levels and daily rewards, no negative transfers", () => {
 });
 test("closed tickets expire at 24 hours and reopening cancels deletion", async () => {
   const m = { id: "7", guild: g, roles: { cache: new Map() } },
-    user = { ...i, user: { id: m.id }, member: m };
+    user = { ...i, user: { id: m.id, username: "kong.player_1" }, member: m };
   await openTicket(user, "Staff Report");
   const c = cache.last();
   user.channel = c;
   const original = c.parentId;
+  assert.equal(c.name, "ticket-kong.player_1");
   assert.match(cache.get(original).name, /STAFF REPORTS/);
   const posts = [];
   c.send = async m => { posts.push(m); return {id:"notice"}; };
@@ -195,18 +196,27 @@ test("closed tickets expire at 24 hours and reopening cancels deletion", async (
   assert.ok(!existsSync("transcripts/tests/" + c.id + ".txt"));
 });
 test("legacy tickets move once and moderators can delete closed support tickets", async () => {
-  const c = await g.channels.create({name:"legacy",type:0});
+  const c = await g.channels.create({name:"ticket-0042",type:0});
+  let lookups = 0;
+  g.client.users = { fetch: async userId => {
+    assert.equal(userId, "11");
+    lookups++;
+    return { username: "rage_player" };
+  }};
+  c.setName = async name => { c.name = name; };
   const k = "ticket:" + c.id;
   let posts = 0;
   c.send = async () => ({id:String(++posts)});
   set(k,{type:"General Support",user:"11"});
   await organizeTickets(g);
+  assert.equal(c.name, "ticket-rage_player");
   assert.match(cache.get(c.parentId).name,/SUPPORT TICKETS/);
   const closed = Date.now();
   set(k,{...get(k),closed});
   await organizeTickets(g);
   await organizeTickets(g);
   assert.equal(posts,1);
+  assert.equal(lookups, 1);
   assert.match(cache.get(c.parentId).name,/CLOSED TICKETS/);
   const mod = {guild:g, user:{id:"9"}, member:{id:"9",guild:g,roles:{cache:new Map([[id("Moderator"),true]])}},channel:c};
   await ticketAction(mod,"deleteTicket",String(closed));

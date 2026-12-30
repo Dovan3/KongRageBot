@@ -203,7 +203,13 @@ async function closedMessage(c, k, t) {
   ));
   set(k, { ...t, closedMessage: message.id });
 }
+function ticketName(type, username) {
+  const prefix = type === applicationType ? "application-" : "ticket-";
+  return prefix + username.toLowerCase();
+}
+
 export async function organizeTickets(g) {
+  let renamed = 0;
   for (const [channelId] of all("ticket:")) {
     const k = "ticket:" + channelId;
     await locked(k, async () => {
@@ -211,8 +217,19 @@ export async function organizeTickets(g) {
       if (!t || !teamFor(t.type) || c?.type !== ChannelType.GuildText) return;
       await moveTicket(g,c,t);
       if (t.closed && !t.closedMessage) await closedMessage(c,k,t);
+      // Only migrate the old generated names. A username can itself be numeric.
+      if (!t.namedByUser && /^(ticket|application)-\d{4,}$/.test(c.name)) {
+        const creator = await g.client.users.fetch(t.user);
+        const name = ticketName(t.type, creator.username);
+        if (c.name !== name) {
+          await c.setName(name, "Use ticket creator's Discord username");
+          renamed++;
+        }
+        set(k, { ...get(k), namedByUser: true });
+      }
     }).catch(e => console.error("Could not organize ticket",channelId,e.code));
   }
+  console.log("Numbered tickets renamed:", renamed);
 }
 async function history(c) {
   let before;
@@ -262,10 +279,8 @@ export async function createTicket(i, type, applicationAnswer) {
       Date.now() - get("lastTicket:" + u, 0) > 30000,
       "Please wait 30 seconds between tickets.",
     );
-    const num = set("counter", get("counter", 0) + 1),
-      team = teamFor(type),
-      name =
-        (applying ? "application-" : "ticket-") + String(num).padStart(4, "0");
+    const team = teamFor(type),
+      name = ticketName(type, i.user.username);
     check(
       team.every((n) => id(n)),
       "Ticket roles are missing. Ask the server owner to check /audit.",
@@ -308,10 +323,10 @@ export async function createTicket(i, type, applicationAnswer) {
         .catch(() => console.error("Incomplete ticket", c.id));
       throw error;
     }
-    set("ticket:" + c.id, { type, user: u });
+    set("ticket:" + c.id, { type, user: u, namedByUser: true });
     set("lastTicket:" + u, Date.now());
     if (type !== "Staff Report" && !applying)
-      await log(g, name + " opened • " + type, "ticket-logs");
+      await log(g, "<#" + c.id + "> opened • " + type, "ticket-logs");
     return c;
   });
 }
@@ -380,7 +395,7 @@ export async function ticketAction(i, action, value) {
     if (t.type !== "Staff Report" && t.type !== applicationType)
       await log(
         i.guild,
-        c.name + " • " + action + " by " + i.user.id,
+        "<#" + c.id + "> • " + action + " by " + i.user.id,
         "ticket-logs",
       );
     return i.editReply("Ticket updated.");
