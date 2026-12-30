@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { application, moderation, events } from "./staff.js";
+import { application, needsApplicationForm, moderation, events } from "./staff.js";
 import { get, set, can, roles, groups } from "./core.js";
 import { ticketAction } from "./tickets.js";
 import { players } from "./players.js";
@@ -103,6 +103,35 @@ test("legacy pending applications get a ticket and failures remain retryable", a
   assert.equal(get("app:new"), undefined);
   assert.match(await application(user, "application", {}), /<#private2>/);
   assert.equal(get("app:legacy").answer, "Previously submitted answer");
+});
+test("deleted application tickets allow a fresh submission without duplicating live tickets", async () => {
+  for (const admin of [true, false]) {
+    const user = admin ? "admin-user" : "regular-user";
+    const key = "app:" + user;
+    const old = { status: "Pending", ticketId: "gone", answer: "Old answer" };
+    set(key, old);
+    const channels = { ...g.channels };
+    const applicant = {
+      ...i,
+      guild: { ...g, channels },
+      user: { id: user, username: user },
+      member: { roles: { cache: new Map(admin ? [["Head Administrator", true]] : []) } },
+    };
+    assert.equal(needsApplicationForm(applicant), true);
+    channels.fetch = async () => ({ id: "gone" });
+    assert.match(await application(applicant, "submit", {}), /<#gone>/);
+    channels.fetch = async () => { throw Object.assign(Error("No access"), {code: 50001}); };
+    await assert.rejects(application(applicant, "submit", {}), /No access/);
+    assert.deepEqual(get(key), old);
+    channels.fetch = async () => { throw Object.assign(Error("Unknown channel"), {code: 10003}); };
+    assert.match(await application(applicant, "application", {}), /\/apply/);
+    assert.match(await application(applicant, "submit", {}), /private application ticket/);
+    const saved = get(key);
+    assert.equal(saved.answer, i.fields.getTextInputValue("answer"));
+    assert.notEqual(saved.ticketId, old.ticketId);
+    assert.equal(needsApplicationForm(applicant), false);
+    assert.ok((await application(applicant, "submit", {})).includes(saved.ticketId));
+  }
 });
 test("event membership is unique and cancel removes event", async () => {
   set("id:announcements", "room");

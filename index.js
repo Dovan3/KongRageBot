@@ -33,6 +33,7 @@ import {
   moderation,
   admin,
   applicationModal,
+  needsApplicationForm,
   application,
   events,
 } from "./staff.js";
@@ -213,7 +214,7 @@ async function handle(i) {
     (n === "ticket" && (o.category ?? i.values?.[0]) === applicationType)
   ) {
     check(can(i.member, "member"));
-    if (get("app:" + i.user.id)?.status === "Pending") {
+    if (!needsApplicationForm(i)) {
       await i.deferReply({ flags: MessageFlags.Ephemeral });
       return i.editReply(await application(i, "application", {}));
     }

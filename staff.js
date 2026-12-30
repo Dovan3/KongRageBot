@@ -166,6 +166,23 @@ export async function admin(i, n, o, target) {
 }
 import { applicationType } from "./core.js";
 import { createTicket } from "./tickets.js";
+export function needsApplicationForm(i) {
+  const app = get("app:" + i.user.id);
+  return app?.status !== "Pending" ||
+    Boolean(app.ticketId && !i.guild.channels.cache.has(app.ticketId));
+}
+
+async function applicationRoomExists(g, ticketId) {
+  if (g.channels.cache.has(ticketId)) return true;
+  try {
+    return Boolean(await g.channels.fetch(ticketId));
+  } catch (error) {
+    // Missing access or a temporary Discord outage must not create duplicates.
+    if (error.code === 10003) return false;
+    throw error;
+  }
+}
+
 export function applicationModal(i) {
   return i.showModal({
     custom_id: "submit",
@@ -198,15 +215,13 @@ export async function application(i, n, o) {
       (n === "application" && current?.status === "Pending")
     ) {
       const pending = current?.status === "Pending";
-      if (
-        pending &&
-        current.ticketId &&
-        i.guild.channels.cache.has(current.ticketId)
-      )
-        return "Pending • Your application ticket: <#" + current.ticketId + ">";
-      if (pending && current.ticketId)
-        return "Pending • Your ticket was removed. Contact the recruitment team.";
-      const answer = pending
+      if (pending && current.ticketId) {
+        if (await applicationRoomExists(i.guild, current.ticketId))
+          return "Pending • Your application ticket: <#" + current.ticketId + ">";
+        if (n === "application")
+          return "Your previous ticket was deleted. Use /apply to submit a new application.";
+      }
+      const answer = pending && !current.ticketId
         ? current.answer
         : i.fields.getTextInputValue("answer");
       const ticket = await createTicket(i, applicationType, answer);
