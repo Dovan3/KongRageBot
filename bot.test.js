@@ -223,6 +223,31 @@ test("legacy tickets move once and moderators can delete closed support tickets"
   assert.equal(get(k),undefined);
   assert.ok(!cache.has(c.id));
 });
+test("ticket logs show the creator and actual staff username without pinging", async (t) => {
+  const logs = [];
+  t.mock.method(cache.get(id("ticket-logs")), "send", async message => logs.push(message));
+  const creator = { ...i, user: { id: "99887766", username: "kong.player" } };
+  await openTicket(creator, "General Support");
+  const channel = cache.last();
+  const agent = {
+    ...i, channel,
+    user: { id: "88776655", username: "mod_one" },
+    member: { id: "88776655", guild: g, roles: { cache: new Map([[id("Moderator"), true]]) } },
+  };
+  await ticketAction(agent, "claim");
+  await ticketAction(agent, "close");
+  await ticketAction(agent, "reopen");
+  assert.equal(logs.length, 4);
+  assert.match(logs[0].content, /Opened by.*@kong\.player/);
+  assert.match(logs[1].content, /Claimed by.*@mod_one/);
+  assert.match(logs[2].content, /Closed by.*@mod_one/);
+  assert.match(logs[2].content, /Opened by.*@kong\.player/);
+  assert.match(logs[3].content, /Reopened by.*@mod_one/);
+  for (const message of logs) {
+    assert.doesNotMatch(message.content, /99887766|88776655/);
+    assert.deepEqual(message.allowedMentions.parse, []);
+  }
+});
 import { reset } from "./reset.js";
 import { ChannelType as T } from "discord.js";
 test("Stage grants moderation to event managers only among regular event participants", () => {

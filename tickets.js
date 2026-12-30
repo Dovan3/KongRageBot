@@ -207,6 +207,26 @@ function ticketName(type, username) {
   const prefix = type === applicationType ? "application-" : "ticket-";
   return prefix + username.toLowerCase();
 }
+const actionLabels = {
+  open: "Opened",
+  claim: "Claimed",
+  close: "Closed",
+  reopen: "Reopened",
+};
+async function logTicket(i, c, ticket, action) {
+  if (ticket.type === "Staff Report" || ticket.type === applicationType) return;
+  if (!channel(i.guild, "ticket-logs")) return;
+  const actor = i.user.username;
+  const opener = ticket.openedBy ??
+    (await i.guild.client.users.fetch(ticket.user).catch(() => null))?.username;
+  const lines = [
+    "🎫 **" + ticket.type + "** • <#" + c.id + ">",
+    "**" + actionLabels[action] + " by** `@" + actor + "`",
+  ];
+  if (action !== "open" && opener)
+    lines.push("**Opened by** `@" + opener + "`");
+  await log(i.guild, lines.join("\n"), "ticket-logs");
+}
 
 export async function organizeTickets(g) {
   let renamed = 0;
@@ -323,10 +343,10 @@ export async function createTicket(i, type, applicationAnswer) {
         .catch(() => console.error("Incomplete ticket", c.id));
       throw error;
     }
-    set("ticket:" + c.id, { type, user: u, namedByUser: true });
+    const ticket = { type, user: u, namedByUser: true, openedBy: i.user.username };
+    set("ticket:" + c.id, ticket);
     set("lastTicket:" + u, Date.now());
-    if (type !== "Staff Report" && !applying)
-      await log(g, "<#" + c.id + "> opened • " + type, "ticket-logs");
+    await logTicket(i, c, ticket, "open");
     return c;
   });
 }
@@ -392,12 +412,7 @@ export async function ticketAction(i, action, value) {
       rmSync(file(c.id), { force: true });
       await c.send("Ticket reopened.");
     }
-    if (t.type !== "Staff Report" && t.type !== applicationType)
-      await log(
-        i.guild,
-        "<#" + c.id + "> • " + action + " by " + i.user.id,
-        "ticket-logs",
-      );
+    await logTicket(i, c, t, action);
     return i.editReply("Ticket updated.");
   });
 }
